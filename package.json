@@ -1,0 +1,27 @@
+{
+  "name": "pest-and-tax",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:acceptance": "vitest run tests/acceptance",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "vitest run tests/e2e",
+    "test:json": "vitest run --reporter=json --outputFile=coverage/vitest-results.json",
+    "requirements:humanize": "node scripts/humanize-requirements.js",
+    "dashboard:generate": "node scripts/generate-dashboard.js",
+    "pages:prepare": "npm run build && npm run requirements:humanize && npm run test:json && npm run dashboard:generate && cp -r dist/* docs/pages/",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5"
+  }
+}
+

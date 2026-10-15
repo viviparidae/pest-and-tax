@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+docs/pages/
+.DS_Store
+*.log
+
