@@ -2,10 +2,16 @@ import { SafetyTimer } from "../../domain/entities/SafetyTimer";
 import { CropField } from "../../domain/entities/CropField";
 import { DefenseFacility } from "../../domain/entities/DefenseFacility";
 import { Player } from "../../domain/entities/Player";
+import { VillageTax } from "../../domain/entities/VillageTax";
+import { VillagerNpc } from "../../domain/entities/VillagerNpc";
+import { ScavengeSpot } from "../../domain/entities/ScavengeSpot";
 import { CropType } from "../../domain/entities/Crop";
 import { TickGameUseCase } from "../../usecases/TickGameUseCase";
 import { WindTimerUseCase } from "../../usecases/WindTimerUseCase";
 import { UpgradeDefenseUseCase } from "../../usecases/UpgradeDefenseUseCase";
+import { FarmingUseCase } from "../../usecases/FarmingUseCase";
+import { PayTaxUseCase } from "../../usecases/PayTaxUseCase";
+import { ExploreUseCase } from "../../usecases/ExploreUseCase";
 import { HUDPresenter, HUDViewModel } from "../presenters/HUDPresenter";
 
 export interface GameControllerProps {
@@ -13,6 +19,8 @@ export interface GameControllerProps {
   field: CropField;
   defense: DefenseFacility;
   player: Player;
+  tax?: VillageTax;
+  npc?: VillagerNpc;
 }
 
 export class GameController {
@@ -20,16 +28,30 @@ export class GameController {
   private field: CropField;
   private defense: DefenseFacility;
   private player: Player;
+  private tax: VillageTax;
+  private npc: VillagerNpc;
 
   private tickUseCase: TickGameUseCase;
   private windUseCase: WindTimerUseCase;
   private upgradeUseCase: UpgradeDefenseUseCase;
+  private farmingUseCase: FarmingUseCase;
+  private payTaxUseCase: PayTaxUseCase;
+  private exploreUseCase: ExploreUseCase;
+
+  private activeDialogue: { name: string; message: string; quest: string } | null = null;
 
   constructor(props: GameControllerProps) {
     this.timer = props.timer;
     this.field = props.field;
     this.defense = props.defense;
     this.player = props.player;
+    this.tax = props.tax ?? new VillageTax({ targetAmount: 500, accumulatedAmount: 0 });
+    this.npc = props.npc ?? new VillagerNpc({
+      id: "npc-inventor",
+      name: "変わり者の発明家 ポロン",
+      message: "おお！橋を直して渡ってきてくれたんじゃな！実は珍発明を作りたいんじゃ...",
+      questTitle: "新型カカシの設計図集め"
+    });
 
     this.tickUseCase = new TickGameUseCase({ timer: this.timer, field: this.field });
     this.windUseCase = new WindTimerUseCase({ timer: this.timer });
@@ -37,6 +59,14 @@ export class GameController {
       timer: this.timer,
       defense: this.defense,
       player: this.player
+    });
+    this.farmingUseCase = new FarmingUseCase({ field: this.field, player: this.player });
+    this.payTaxUseCase = new PayTaxUseCase({ tax: this.tax, player: this.player });
+    this.exploreUseCase = new ExploreUseCase({
+      tax: this.tax,
+      timer: this.timer,
+      player: this.player,
+      npc: this.npc
     });
   }
 
@@ -48,14 +78,55 @@ export class GameController {
     this.windUseCase.execute();
   }
 
-  public onPlantAndWater(plotId: string, type: CropType): void {
-    this.field.plant(plotId, type);
-    this.field.water(plotId);
+  public onPlantAndWater(plotId: string, type: CropType, seedItemId?: string): boolean {
+    const res = this.farmingUseCase.plant(plotId, type, seedItemId);
+    if (!res.success) return false;
+    this.farmingUseCase.water(plotId);
+    return true;
+  }
+
+  public onHarvest(plotId: string): boolean {
+    const res = this.farmingUseCase.harvest(plotId);
+    return res.success;
+  }
+
+  public onShipAll(): number {
+    const res = this.farmingUseCase.shipAll();
+    return res.totalEarned;
   }
 
   public onUpgradeDefense(goldCost: number): boolean {
     const result = this.upgradeUseCase.execute(goldCost);
     return result.success;
+  }
+
+  public onPayTax(amount: number): boolean {
+    const res = this.payTaxUseCase.execute(amount);
+    return res.success;
+  }
+
+  public onCrossBridge(): boolean {
+    const res = this.exploreUseCase.crossBridge();
+    return res.success;
+  }
+
+  public onTalkToNpc(): boolean {
+    const res = this.exploreUseCase.talkToVillager();
+    if (res.success && res.event) {
+      this.activeDialogue = res.event;
+      return true;
+    }
+    return false;
+  }
+
+  public onFinishDialogue(): void {
+    this.activeDialogue = null;
+    this.exploreUseCase.finishDialogue();
+  }
+
+  public onScavenge(spot: ScavengeSpot): boolean {
+    const res = this.exploreUseCase.scavenge(spot);
+    return res.success;
   }
 
   public onTogglePause(): void {
@@ -67,7 +138,18 @@ export class GameController {
   }
 
   public getHUDViewModel(): HUDViewModel {
-    return HUDPresenter.present(this.timer, this.player, this.field, this.defense);
+    return HUDPresenter.present(this.timer, this.player, this.field, this.defense, this.tax, {
+      currentArea: this.exploreUseCase.getCurrentArea(),
+      mvpCleared: this.exploreUseCase.isMvpCleared(),
+      activeDialogue: this.activeDialogue
+    });
+  }
+
+  public getTax(): VillageTax {
+    return this.tax;
+  }
+
+  public getNpc(): VillagerNpc {
+    return this.npc;
   }
 }
-
