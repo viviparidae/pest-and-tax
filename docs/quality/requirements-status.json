@@ -1,6 +1,6 @@
 {
   "project": "pest-and-tax",
-  "updated_at": "2026-10-15T12:00:00Z",
+  "updated_at": "2026-10-15T12:30:00Z",
   "requirements": [
     {
       "id": "AC-DEF-01",
@@ -60,11 +60,14 @@
       "status": "COMPLETED",
       "implementation_paths": [
         "src/domain/entities/Crop.ts",
-        "src/domain/entities/CropField.ts"
+        "src/domain/entities/CropField.ts",
+        "src/usecases/FarmingUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/Farming.acceptance.test.ts",
         "tests/unit/domain/Crop.test.ts",
         "tests/unit/domain/CropField.test.ts",
+        "tests/unit/usecases/FarmingUseCase.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
     },
@@ -75,10 +78,13 @@
       "status": "COMPLETED",
       "implementation_paths": [
         "src/domain/entities/Crop.ts",
-        "src/domain/entities/CropField.ts"
+        "src/domain/entities/CropField.ts",
+        "src/usecases/FarmingUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/Farming.acceptance.test.ts",
         "tests/unit/domain/Crop.test.ts",
+        "tests/unit/usecases/FarmingUseCase.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
     },
@@ -89,10 +95,13 @@
       "status": "COMPLETED",
       "implementation_paths": [
         "src/domain/entities/CropField.ts",
-        "src/domain/entities/Player.ts"
+        "src/domain/entities/Player.ts",
+        "src/usecases/FarmingUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/Farming.acceptance.test.ts",
         "tests/unit/domain/Player.test.ts",
+        "tests/unit/usecases/FarmingUseCase.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
     },
@@ -103,9 +112,13 @@
       "status": "COMPLETED",
       "implementation_paths": [
         "src/domain/entities/VillageTax.ts",
-        "src/domain/entities/Player.ts"
+        "src/domain/entities/Player.ts",
+        "src/usecases/PayTaxUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/TaxAndBridge.acceptance.test.ts",
+        "tests/unit/usecases/PayTaxUseCase.test.ts",
+        "tests/integration/GameController.integration.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
     },
@@ -115,9 +128,13 @@
       "title": "目標額達成による壊れた橋の開通",
       "status": "COMPLETED",
       "implementation_paths": [
-        "src/domain/entities/VillageTax.ts"
+        "src/domain/entities/VillageTax.ts",
+        "src/usecases/PayTaxUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/TaxAndBridge.acceptance.test.ts",
+        "tests/unit/usecases/PayTaxUseCase.test.ts",
+        "tests/integration/GameController.integration.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
     },
@@ -125,9 +142,20 @@
       "id": "AC-EXPL-01",
       "user_story_id": "US-EXPL-01",
       "title": "新エリア到達と住民NPCとの対話イベント",
-      "status": "IN_PROGRESS",
-      "implementation_paths": [],
-      "test_paths": []
+      "status": "COMPLETED",
+      "implementation_paths": [
+        "src/domain/entities/VillagerNpc.ts",
+        "src/domain/entities/VillageTax.ts",
+        "src/usecases/ExploreUseCase.ts",
+        "src/adapters/controllers/GameController.ts"
+      ],
+      "test_paths": [
+        "tests/acceptance/Exploration.acceptance.test.ts",
+        "tests/unit/domain/VillagerNpc.test.ts",
+        "tests/unit/usecases/ExploreUseCase.test.ts",
+        "tests/integration/GameController.integration.test.ts",
+        "tests/e2e/GameCoreLoop.e2e.test.ts"
+      ]
     },
     {
       "id": "AC-RECOV-01",
@@ -136,9 +164,13 @@
       "status": "COMPLETED",
       "implementation_paths": [
         "src/domain/entities/ScavengeSpot.ts",
-        "src/domain/entities/Player.ts"
+        "src/domain/entities/Player.ts",
+        "src/usecases/ExploreUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/Recovery.acceptance.test.ts",
+        "tests/unit/domain/ScavengeSpot.test.ts",
+        "tests/unit/usecases/ExploreUseCase.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
     },
@@ -152,6 +184,7 @@
         "src/main.ts"
       ],
       "test_paths": [
+        "tests/acceptance/HUDAndPause.acceptance.test.ts",
         "tests/integration/GameController.integration.test.ts",
         "tests/e2e/GameCoreLoop.e2e.test.ts"
       ]
@@ -163,9 +196,11 @@
       "status": "COMPLETED",
       "implementation_paths": [
         "src/domain/entities/SafetyTimer.ts",
-        "src/usecases/TickGameUseCase.ts"
+        "src/usecases/TickGameUseCase.ts",
+        "src/usecases/ExploreUseCase.ts"
       ],
       "test_paths": [
+        "tests/acceptance/HUDAndPause.acceptance.test.ts",
         "tests/unit/domain/SafetyTimer.test.ts",
         "tests/unit/usecases/TickGameUseCase.test.ts",
         "tests/integration/GameController.integration.test.ts"
@@ -173,4 +208,3 @@
     }
   ]
 }
-
