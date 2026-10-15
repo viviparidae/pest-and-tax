@@ -20,3 +20,4 @@ describe("VillagerNpc (Domain Entity)", () => {
     expect(npc.hasInteracted()).toBe(true);
   });
 });
+

@@ -47,3 +47,4 @@ describe("PayTaxUseCase (Usecase Unit)", () => {
     expect(tax.isBridgeOpened()).toBe(true);
   });
 });
+

@@ -50,3 +50,4 @@ describe("ExploreUseCase (Usecase Unit)", () => {
     expect(res2.success).toBe(false);
   });
 });
+

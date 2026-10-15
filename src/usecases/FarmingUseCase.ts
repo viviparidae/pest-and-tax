@@ -91,3 +91,4 @@ export class FarmingUseCase {
     return { totalEarned, count };
   }
 }
+

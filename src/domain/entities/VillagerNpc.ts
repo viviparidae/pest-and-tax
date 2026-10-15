@@ -44,3 +44,4 @@ export class VillagerNpc {
     return this.interacted;
   }
 }
+

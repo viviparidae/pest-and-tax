@@ -20,3 +20,4 @@ describe("ScavengeSpot (Domain Entity)", () => {
     expect(spot.harvest()).toEqual({ itemId: "scrap", count: 2 });
   });
 });
+

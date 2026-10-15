@@ -58,3 +58,4 @@ describe("FarmingUseCase (Usecase Unit)", () => {
     expect(player.getGold()).toBe(0);
   });
 });
+
