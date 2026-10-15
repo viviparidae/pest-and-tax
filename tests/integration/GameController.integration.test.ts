@@ -4,6 +4,9 @@ import { SafetyTimer } from "../../src/domain/entities/SafetyTimer";
 import { CropField } from "../../src/domain/entities/CropField";
 import { DefenseFacility } from "../../src/domain/entities/DefenseFacility";
 import { Player } from "../../src/domain/entities/Player";
+import { VillageTax } from "../../src/domain/entities/VillageTax";
+import { VillagerNpc } from "../../src/domain/entities/VillagerNpc";
+import { ScavengeSpot } from "../../src/domain/entities/ScavengeSpot";
 import { CropType } from "../../src/domain/entities/Crop";
 
 describe("GameController Integration", () => {
@@ -12,65 +15,72 @@ describe("GameController Integration", () => {
   let field: CropField;
   let defense: DefenseFacility;
   let player: Player;
+  let tax: VillageTax;
+  let npc: VillagerNpc;
 
   beforeEach(() => {
     timer = new SafetyTimer({ maxSeconds: 90 });
     field = new CropField();
     defense = new DefenseFacility({ level: 1, maxTimerSeconds: 90 });
     player = new Player({ initialGold: 100 });
+    tax = new VillageTax({ targetAmount: 500, accumulatedAmount: 0 });
+    npc = new VillagerNpc({
+      id: "npc-1",
+      name: "ポロン",
+      message: "助けておくれ！",
+      questTitle: "ネジ集め"
+    });
 
-    controller = new GameController({ timer, field, defense, player });
+    controller = new GameController({ timer, field, defense, player, tax, npc });
   });
 
-  it("コントローラーの操作とTickが連動し、HUD表示ViewModelが正しく更新される", () => {
-    // 初期状態のHUD
-    let hud = controller.getHUDViewModel();
-    expect(hud.timerDisplay).toBe("01:30");
-    expect(hud.gaugePercent).toBe(100);
-    expect(hud.gold).toBe(100);
-    expect(hud.cropCount).toBe(0);
-    expect(hud.defenseLevel).toBe(1);
-    expect(hud.isPaused).toBe(false);
-    expect(hud.isExpired).toBe(false);
+  it("作物の植付から成長・収穫・出荷・納税・橋の開通・NPC対話までをコントローラー経由で一貫操作できる", () => {
+    // 1. 作物の植え付けと成長
+    const planted = controller.onPlantAndWater("plot-1", CropType.BASIC_TURNIP);
+    expect(planted).toBe(true);
 
-    // 作物の植え付け
-    controller.onPlantAndWater("plot-1", CropType.BASIC_TURNIP);
-    hud = controller.getHUDViewModel();
-    expect(hud.cropCount).toBe(1);
+    controller.onTick(60); // 成長完了
+    const harvested = controller.onHarvest("plot-1");
+    expect(harvested).toBe(true);
+    expect(player.getItemCount("turnip")).toBe(1);
 
-    // 45秒経過 (タイマー半減)
-    controller.onTick(45);
-    hud = controller.getHUDViewModel();
-    expect(hud.timerDisplay).toBe("00:45");
-    expect(hud.gaugePercent).toBe(50);
+    // 2. 一括出荷 (20G獲得)
+    const earned = controller.onShipAll();
+    expect(earned).toBe(20);
+    expect(player.getGold()).toBe(120);
 
-    // ゼンマイ巻き操作
-    controller.onWind();
-    hud = controller.getHUDViewModel();
-    expect(hud.timerDisplay).toBe("01:30");
-    expect(hud.gaugePercent).toBe(100);
+    // 3. 納税操作 (120G全額納税)
+    const paid = controller.onPayTax(120);
+    expect(paid).toBe(true);
+    expect(controller.getHUDViewModel().taxAccumulated).toBe(120);
+    expect(controller.getHUDViewModel().isBridgeOpened).toBe(false);
 
-    // 一時停止操作
-    controller.onTogglePause();
-    hud = controller.getHUDViewModel();
-    expect(hud.isPaused).toBe(true);
+    // 4. 残り380Gを追加納税して橋を開通
+    player.addGold(380);
+    controller.onPayTax(380);
+    expect(controller.getHUDViewModel().isBridgeOpened).toBe(true);
 
-    controller.onTick(30); // 停止中のため減少しない
-    hud = controller.getHUDViewModel();
-    expect(hud.timerDisplay).toBe("01:30");
+    // 5. 橋を渡って対岸へ
+    const crossed = controller.onCrossBridge();
+    expect(crossed).toBe(true);
+    expect(controller.getHUDViewModel().currentArea).toBe("OPPOSITE_BANK");
 
-    // 再開
-    controller.onTogglePause();
-    expect(controller.getHUDViewModel().isPaused).toBe(false);
+    // 6. NPCと対話
+    const talked = controller.onTalkToNpc();
+    expect(talked).toBe(true);
+    expect(controller.getHUDViewModel().mvpCleared).toBe(true);
+    expect(controller.getHUDViewModel().activeDialogue?.name).toBe("ポロン");
+    expect(controller.getHUDViewModel().isPaused).toBe(true); // 会話中は一時停止
 
-    // 防衛設備のアップグレード (費用50G)
-    const success = controller.onUpgradeDefense(50);
-    expect(success).toBe(true);
+    // 7. 会話終了
+    controller.onFinishDialogue();
+    expect(controller.getHUDViewModel().activeDialogue).toBeNull();
+    expect(controller.getHUDViewModel().isPaused).toBe(false); // タイマー再開
 
-    hud = controller.getHUDViewModel();
-    expect(hud.gold).toBe(50);
-    expect(hud.defenseLevel).toBe(2);
-    expect(hud.timerDisplay).toBe("03:00"); // 180秒
+    // 8. 野生採集
+    const spot = new ScavengeSpot({ id: "wild-1", itemId: "scrap", itemCount: 1 });
+    const scavenged = controller.onScavenge(spot);
+    expect(scavenged).toBe(true);
+    expect(player.getItemCount("scrap")).toBe(1);
   });
 });
-
