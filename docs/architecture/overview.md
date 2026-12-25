@@ -29,11 +29,11 @@
 ```mermaid
 flowchart TD
     Player["プレイヤー (Player)"]
-    Game["pest-and-tax Web アプリケーション\n(HTML5 Canvas / TypeScript)"]
+    Game["pest-and-tax Web アプリケーション\n(Three.js 3D / React UI / TypeScript)"]
     Storage["ブラウザ LocalStorage\n(セーブデータ・永続化)"]
 
-    Player -->|"キーボード / マウス操作"| Game
-    Game -->|"画面描画 (60fps Canvas)\nSE/効果音"| Player
+    Player -->|"キーボード / マウス / タッチ操作"| Game
+    Game -->|"3D画面描画 (60fps目標)\nHUD / SE・効果音"| Player
     Game -.->|"ゲーム状態の保存・読込"| Storage
 ```
 
@@ -42,8 +42,9 @@ flowchart TD
 ```mermaid
 flowchart TD
     subgraph UI_Infrastructure ["Infrastructure & Presentation (外層)"]
-        CanvasRenderer["Canvas2DRenderer\n(スプライト描画 / HUD描画)"]
-        KeyboardInput["KeyboardInputAdapter\n(キー入力受付)"]
+        ThreeRenderer["Three3DRenderer\n(Three.js 手続き生成 / Toon・輪郭線描画)"]
+        ReactUI["React HUD / Dialog UI\n(HTML/CSS オーバーレイ / タッチUI)"]
+        InputAdapter["InputAdapter\n(キーボード / タッチ入力受付)"]
         RAFGameLoop["RequestAnimationFrameLoop\n(可変描画ループ)"]
         LocalStorageRepo["LocalStorageRepository\n(永続化アダプタ)"]
     end
@@ -73,8 +74,10 @@ flowchart TD
         ScavengeSpot["ScavengeSpot (Entity)\n(野生資材・種の再起スポット)"]
     end
 
-    CanvasRenderer --> HUDPresenter
-    KeyboardInput --> GameController
+    ThreeRenderer --> HUDPresenter
+    ReactUI --> HUDPresenter
+    ReactUI --> GameController
+    InputAdapter --> GameController
     RAFGameLoop --> GameController
 
     GameController --> TickGameUC
@@ -273,7 +276,8 @@ pest-and-tax/
 │   └── adr/                       # アーキテクチャ決定記録 (ADR)
 │       ├── ADR-001-clean-architecture-for-game-core.md
 │       ├── ADR-002-deterministic-game-loop-and-time-management.md
-│       └── ADR-003-web-canvas2d-rendering-pipeline.md
+│       ├── ADR-003-web-canvas2d-rendering-pipeline.md # Superseded by ADR-004
+│       └── ADR-004-threejs-react-web-3d-stack.md      # 現行 (Three.js + React)
 ├── src/
 │   ├── domain/                    # 純粋ドメイン層 (Zero external dependencies)
 │   │   ├── entities/
@@ -301,11 +305,14 @@ pest-and-tax/
 │   │   └── ports/
 │   │       └── IGameStateRepository.ts
 │   └── infrastructure/            # 技術詳細・具象実装
-│       ├── canvas/
-│       │   ├── Canvas2DRenderer.ts
-│       │   └── SpriteManager.ts
-│       ├── input/
-│       │   └── KeyboardInputManager.ts
+│       ├── three/                 # 3D描画 (Three.js / 手続き生成 / シェーダー)
+│       │   ├── ThreeSceneRenderer.ts
+│       │   └── ProceduralAssets.ts
+│       ├── ui/                    # HTML/CSS オーバーレイ (React HUD / ダイアログ)
+│       │   ├── App.tsx
+│       │   └── components/
+│       ├── input/                 # キーボード・タッチ入力抽象化
+│       │   └── InputAdapter.ts
 │       ├── loop/
 │       │   └── RequestAnimationFrameLoop.ts
 │       └── storage/
@@ -331,18 +338,18 @@ pest-and-tax/
 
 | 要求 ID | 要求概要 | ドメイン層 | ユースケース層 | インフラ・プレゼンテーション層 |
 | :--- | :--- | :--- | :--- | :--- |
-| `AC-DEF-01` | タイマー常時減算・0秒で作物全損 | `SafetyTimer`, `CropField.witherAll()` | `TickGameUseCase` | `HUDPresenter`, `Canvas2DRenderer` |
-| `AC-DEF-02` | 手作業メンテによるタイマー回復 | `SafetyTimer.wind()` | `WindTimerUseCase` | `GameController`, `KeyboardInputManager` |
-| `AC-DEF-03` | 資金投資によるタイマー上限拡張 | `DefenseFacility.upgrade()`, `SafetyTimer.upgradeMax()` | `UpgradeDefenseUseCase` | `GameController`, `HUDPresenter` |
-| `AC-FARM-01` | 基本作物の種まき・水やり・収穫 | `CropField.plant()`, `Crop.grow()` | `FarmingUseCase` | `Canvas2DRenderer` |
-| `AC-FARM-02` | 高級作物の育成（タイマー維持必須） | `CropType.PREMIUM_PUMPKIN` | `FarmingUseCase`, `TickGameUseCase` | `Canvas2DRenderer` |
-| `AC-FARM-03` | 出荷箱による売却・資金獲得 | `Player.addGold()`, `CropField.harvest()` | `FarmingUseCase` | `HUDPresenter` |
-| `AC-TAX-01` | 累積納税と目標進捗 | `VillageTax.contribute()`, `Player.spendGold()` | `PayTaxUseCase` | `HUDPresenter` |
-| `AC-TAX-02` | 目標達成による橋開通 | `VillageTax.isBridgeOpened()` | `PayTaxUseCase` | `Canvas2DRenderer` |
-| `AC-EXPL-01` | 対岸到達と住民NPC遭遇（MVPクリア） | `Player.position`, `VillageTax.isBridgeRepaired` | `ExploreUseCase` | `Canvas2DRenderer`, `HUDPresenter` |
-| `AC-RECOV-01` | 野生採集によるソフトロック防止 | `ScavengeSpot`, `Player.addToInventory()` | `ExploreUseCase` | `Canvas2DRenderer` |
-| `AC-UI-01` | ゼンマイゲージと残り時間のHUD表示 | `SafetyTimer.getRemainingDisplay()` | `HUDPresenter` | `Canvas2DRenderer` |
-| `AC-UI-02` | 会話・メニュー中のタイマー停止 | `SafetyTimer.pause()`, `SafetyTimer.resume()` | `TickGameUseCase` | `GameController` |
-| `NFR-PERF-01` | 60fps Canvas描画と低遅延 | - | - | `RequestAnimationFrameLoop`, `Canvas2DRenderer` |
+| `AC-DEF-01` | タイマー常時減算・0秒で作物全損 | `SafetyTimer`, `CropField.witherAll()` | `TickGameUseCase` | `HUDPresenter`, `ReactUI`, `ThreeSceneRenderer` |
+| `AC-DEF-02` | 手作業メンテによるタイマー回復 | `SafetyTimer.wind()` | `WindTimerUseCase` | `GameController`, `InputAdapter` |
+| `AC-DEF-03` | 資金投資によるタイマー上限拡張 | `DefenseFacility.upgrade()`, `SafetyTimer.upgradeMax()` | `UpgradeDefenseUseCase` | `GameController`, `HUDPresenter`, `ReactUI` |
+| `AC-FARM-01` | 基本作物の種まき・水やり・収穫 | `CropField.plant()`, `Crop.grow()` | `FarmingUseCase` | `ThreeSceneRenderer`, `ReactUI` |
+| `AC-FARM-02` | 高級作物の育成（タイマー維持必須） | `CropType.PREMIUM_PUMPKIN` | `FarmingUseCase`, `TickGameUseCase` | `ThreeSceneRenderer` |
+| `AC-FARM-03` | 出荷箱による売却・資金獲得 | `Player.addGold()`, `CropField.harvest()` | `FarmingUseCase` | `HUDPresenter`, `ReactUI` |
+| `AC-TAX-01` | 累積納税と目標進捗 | `VillageTax.contribute()`, `Player.spendGold()` | `PayTaxUseCase` | `HUDPresenter`, `ReactUI` |
+| `AC-TAX-02` | 目標達成による橋開通 | `VillageTax.isBridgeOpened()` | `PayTaxUseCase` | `ThreeSceneRenderer` |
+| `AC-EXPL-01` | 対岸到達と住民NPC遭遇（MVPクリア） | `Player.position`, `VillageTax.isBridgeRepaired` | `ExploreUseCase` | `ThreeSceneRenderer`, `HUDPresenter`, `ReactUI` |
+| `AC-RECOV-01` | 野生採集によるソフトロック防止 | `ScavengeSpot`, `Player.addToInventory()` | `ExploreUseCase` | `ThreeSceneRenderer`, `ReactUI` |
+| `AC-UI-01` | ゼンマイゲージと残り時間のHUD表示 | `SafetyTimer.getRemainingDisplay()` | `HUDPresenter` | `ReactUI` |
+| `AC-UI-02` | 会話・メニュー中のタイマー停止 | `SafetyTimer.pause()`, `SafetyTimer.resume()` | `TickGameUseCase` | `GameController`, `ReactUI` |
+| `NFR-PERF-01` | ブラウザ描画と低遅延 | - | - | `RequestAnimationFrameLoop`, `ThreeSceneRenderer` |
 | `NFR-REL-01` | 実時間タイマー精度・ポーズ完全性 | `SafetyTimer` | `TickGameUseCase` | `RequestAnimationFrameLoop` |
 

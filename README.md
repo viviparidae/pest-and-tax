@@ -46,8 +46,11 @@
 
 * **Repository Name**: `pest-and-tax`
 * **Genre**: スローライフ農園アドベンチャー × タワーディフェンス
-* **Target Platform**: TBD
-* **Engine**: TBD
+* **Target Platform**: Web ブラウザ（PC / スマートフォン対応、GitHub Pages 配信）
+* **3D Engine**: Three.js + TypeScript + Vite
+* **UI / HUD**: React + TypeScript（HTML/CSS オーバーレイ）
+* **Testing**: Vitest（単体・結合・受け入れテスト） / Playwright（視覚検証・導入予定）
+* **Related Docs**: [技術選定 ADR-004](docs/adr/ADR-004-threejs-react-web-3d-stack.md) / [ビジュアル方針](docs/visual-direction.md) / [アーキテクチャ設計書](docs/architecture/overview.md)
 
 ---
 

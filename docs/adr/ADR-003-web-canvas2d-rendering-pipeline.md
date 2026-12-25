@@ -1,7 +1,8 @@
 # ADR-003: HTML5 Canvas 2D と TypeScript による軽量レンダリングパイプラインの採用
 
-- **ステータス**: 承認 (Accepted)
+- **ステータス**: 置換済 (Superseded by [ADR-004](ADR-004-threejs-react-web-3d-stack.md))
 - **日付**: 2026-10-15
+- **更新日**: 2026-12-25（3Dビジュアル方針とスマホ×AI開発要件の確定に伴い ADR-004 へ置換）
 - **意思決定者**: 開発チーム
 - **関連要求**: [requirements.yml](file:///workspaces/pest-and-tax/requirements.yml) (`NFR-PERF-01`, 全 `US-xxx`)
 
