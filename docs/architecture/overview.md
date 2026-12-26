@@ -1,6 +1,7 @@
 # pest-and-tax アーキテクチャ設計書 (Architecture Overview)
 
-本ドキュメントは、[requirements.yml](file:///workspaces/pest-and-tax/requirements.yml) で定義された要求仕様を満たすための、システムの全体構造、境界、Clean Architecture に基づく責務分離、および要求トレーサビリティを定義する。
+本ドキュメントは、[requirements.yml](../requirements/requirements.yml) で定義された要求仕様を満たすための、システムの全体構造、境界、Clean Architecture に基づく責務分離、および要求トレーサビリティを定義する。
+画面構成・仮想コントローラー・カメラ・初期 3D マップ方針は [mobile-3d-mvp.md](../design/mobile-3d-mvp.md)、AI 開発時の運用ルールは [AGENTS.md](../../AGENTS.md) を参照。
 
 ---
 
