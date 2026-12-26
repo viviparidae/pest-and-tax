@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { GameController } from "../../adapters/controllers/GameController";
+import type { HUDViewModel } from "../../adapters/presenters/HUDPresenter";
+import { InputAdapter } from "../input/InputAdapter";
+import { ThreeSceneRenderer } from "../three/ThreeSceneRenderer";
+import { VirtualStick } from "./VirtualStick";
+
+interface AppProps {
+  controller: GameController;
+}
+
+export function App({ controller }: AppProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<InputAdapter | null>(null);
+  const [hud, setHud] = useState<HUDViewModel>(() => controller.getHUDViewModel());
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const toggleMenuOrCloseDialogue = useCallback(() => {
+    const current = controller.getHUDViewModel();
+    if (current.activeDialogue) {
+      controller.onFinishDialogue();
+      setHud(controller.getHUDViewModel());
+      return;
+    }
+
+    controller.onTogglePause();
+    const nextHud = controller.getHUDViewModel();
+    setHud(nextHud);
+    setMenuOpen(nextHud.isPaused);
+  }, [controller]);
+
+  const handleMainAction = useCallback(() => {
+    const current = controller.getHUDViewModel();
+    if (current.activeDialogue) {
+      controller.onFinishDialogue();
+      setHud(controller.getHUDViewModel());
+    }
+  }, [controller]);
+
+  useEffect(() => {
+    const container = viewportRef.current;
+    if (!container) return;
+
+    const renderer = new ThreeSceneRenderer(container);
+    const input = new InputAdapter({
+      onInteract: handleMainAction,
+      onToggleMenu: toggleMenuOrCloseDialogue
+    });
+    inputRef.current = input;
+    input.attach();
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let hudAccumulator = 0;
+
+    const loop = (now: number) => {
+      const dtSeconds = Math.min((now - lastTime) / 1000, 0.25);
+      lastTime = now;
+
+      controller.onTick(dtSeconds);
+      const latestHud = controller.getHUDViewModel();
+      const isStopped = latestHud.isPaused || Boolean(latestHud.activeDialogue);
+
+      renderer.update(dtSeconds, input.getMoveVector(), isStopped);
+
+      hudAccumulator += dtSeconds;
+      if (hudAccumulator >= 0.1) {
+        hudAccumulator = 0;
+        setHud(latestHud);
+      }
+
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      input.detach();
+      inputRef.current = null;
+      renderer.dispose();
+    };
+  }, [controller, handleMainAction, toggleMenuOrCloseDialogue]);
+
+  const gaugeTone =
+    hud.gaugePercent > 30 ? "ok" : hud.gaugePercent > 10 ? "warn" : "danger";
+  const areaLabel = hud.currentArea === "OPPOSITE_BANK" ? "対岸" : "農園・村";
+  const mainActionLabel = hud.activeDialogue ? "とじる" : "たいき";
+  const mainActionDisabled = !hud.activeDialogue;
+
+  return (
+    <div className="game-shell">
+      <section className="viewport-area" aria-label="3Dゲーム画面">
+        <div ref={viewportRef} className="three-canvas-mount" />
+
+        <header className="hud-overlay">
+          <div className="hud-timer-card">
+            <div className="hud-timer-row">
+              <span className="hud-timer-label">安心タイマー</span>
+              <span className="hud-timer-value">{hud.timerDisplay}</span>
+              {hud.isPaused && <span className="hud-pause-badge">停止中</span>}
+            </div>
+            <div className="hud-gauge-track">
+              <div
+                className={`hud-gauge-fill ${gaugeTone}`}
+                style={{ width: `${hud.gaugePercent}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="hud-stats-row">
+            <span className="hud-pill">{hud.gold}G</span>
+            <span className="hud-pill">防衛Lv.{hud.defenseLevel}</span>
+            <span className="hud-pill">
+              納税 {hud.taxAccumulated}/{hud.taxTarget}G
+            </span>
+            <span className="hud-pill">{areaLabel}</span>
+          </div>
+        </header>
+
+        {hud.isExpired && !menuOpen && (
+          <div className="status-banner danger">
+            タイマー切れ：作物が全滅しました
+          </div>
+        )}
+
+        {hud.activeDialogue && (
+          <div className="overlay-dialog" role="dialog" aria-label="会話">
+            <div className="dialog-card">
+              <h2>{hud.activeDialogue.name}</h2>
+              <p>{hud.activeDialogue.message}</p>
+              <p className="dialog-quest">頼み事: {hud.activeDialogue.quest}</p>
+              <button
+                type="button"
+                className="dialog-close-btn"
+                onClick={toggleMenuOrCloseDialogue}
+              >
+                とじる
+              </button>
+            </div>
+          </div>
+        )}
+
+        {menuOpen && (
+          <div className="overlay-dialog" role="dialog" aria-label="メニュー">
+            <div className="dialog-card">
+              <h2>メニュー（一時停止中）</h2>
+              <p className="menu-note">
+                Phase 0: 3D シーン・縦持ち 2 分割レイアウト・移動の確認ビルドです。
+                PC では WASD / 矢印・E・Space で操作できます。
+              </p>
+              <div className="menu-links">
+                <a href="./quality-dashboard/">品質ダッシュボード</a>
+                <a href="./requirements/user-stories.ja.md">要求仕様書</a>
+              </div>
+              <button
+                type="button"
+                className="dialog-close-btn"
+                onClick={toggleMenuOrCloseDialogue}
+              >
+                ゲームに戻る
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="controller-area" aria-label="仮想コントローラー">
+        <div className="controller-left">
+          <VirtualStick
+            onChange={(vector) => inputRef.current?.setStickVector(vector)}
+          />
+          <span className="controller-caption">移動</span>
+        </div>
+
+        <div className="controller-right">
+          <button
+            type="button"
+            className="sub-action-btn"
+            onClick={toggleMenuOrCloseDialogue}
+          >
+            {menuOpen ? "もどる" : "メニュー"}
+          </button>
+          <button
+            type="button"
+            className="main-action-btn"
+            disabled={mainActionDisabled}
+            onClick={handleMainAction}
+          >
+            {mainActionLabel}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

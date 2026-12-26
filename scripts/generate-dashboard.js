@@ -202,8 +202,8 @@ const html = `<!DOCTYPE html>
         <small style="color:#a6adc8;">Generated at: ${new Date().toISOString()}</small>
       </div>
       <div>
-        <a href="/">🎮 ゲームをプレイ</a> | 
-        <a href="/requirements/user-stories.ja.md">📜 要求仕様書</a>
+        <a href="../">🎮 ゲームをプレイ</a> |
+        <a href="../requirements/user-stories.ja.md">📜 要求仕様書</a>
       </div>
     </header>
 
@@ -224,9 +224,9 @@ const html = `<!DOCTYPE html>
         <small style="color:#a6adc8;">tsc --noEmit 成功</small>
       </div>
       <div class="card">
-        <div class="card-title">バンドルサイズ</div>
-        <div class="card-value" style="color:#f9e2af;">&lt; 10 KB</div>
-        <small style="color:#a6adc8;">HTML5 Canvas 2D</small>
+        <div class="card-title">レンダリング基盤</div>
+        <div class="card-value" style="color:#f9e2af; font-size:24px;">Three.js + React</div>
+        <small style="color:#a6adc8;">ADR-004 Web 3D</small>
       </div>
     </div>
 

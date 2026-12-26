@@ -18,7 +18,7 @@ const content = fs.readFileSync(ymlPath, "utf-8");
 // YAMLから簡易パース（外部ライブラリ非依存）
 let markdown = `# 要求仕様書 (User Stories & Acceptance Criteria)\n\n`;
 markdown += `> 本ドキュメントは \`requirements.yml\` より自動生成されています。編集は \`requirements.yml\` を行ってください。\n\n`;
-markdown += `[← トップへ戻る](/) | [📊 品質ダッシュボード](/quality-dashboard/)\n\n---\n\n`;
+markdown += `[← トップへ戻る](../) | [📊 品質ダッシュボード](../quality-dashboard/)\n\n---\n\n`;
 
 // 簡単な行ベースのパーサーで人間可読なMarkdownを構成
 const lines = content.split("\n");

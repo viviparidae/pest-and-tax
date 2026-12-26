@@ -4,6 +4,7 @@
     "useDefineForClassFields": true,
     "module": "ESNext",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "moduleResolution": "Bundler",
     "strict": true,
     "resolveJsonModule": true,
@@ -24,4 +25,3 @@
   },
   "include": ["src", "tests", "vite.config.ts", "vitest.config.ts"]
 }
-
