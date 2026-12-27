@@ -1,66 +1,26 @@
 import * as THREE from "three";
 import type { MoveVector } from "../input/InputAdapter";
+import {
+  createCrateSideTexture,
+  createCrateTopTexture,
+  createGrassTexture,
+  createHouseWallTexture,
+  createProtagonistFaceTexture,
+  createRoadTexture,
+  createRoofTileTexture,
+  createSeaTexture,
+  createSkyTexture,
+  createSoilTexture,
+  createToonGradient
+} from "./textures";
 
 const OUTLINE_COLOR = 0x262936;
 const PLAYER_MOVE_SPEED = 4.2;
 const WORLD_BOUND = 10;
 
-function createToonGradient(): THREE.DataTexture {
-  const data = new Uint8Array([
-    150, 150, 150, 255,
-    210, 210, 210, 255,
-    255, 255, 255, 255
-  ]);
-  const texture = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  texture.minFilter = THREE.NearestFilter;
-  texture.magFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function createCrateTexture(baseColor: string, ribColor: string): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-
-  if (ctx) {
-    ctx.fillStyle = baseColor;
-    ctx.fillRect(0, 0, 128, 128);
-
-    // 外枠のリブ
-    ctx.strokeStyle = ribColor;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, 118, 118);
-
-    // 格子模様
-    ctx.lineWidth = 4;
-    for (let i = 28; i < 110; i += 24) {
-      ctx.beginPath();
-      ctx.moveTo(i, 10);
-      ctx.lineTo(i, 118);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(10, i);
-      ctx.lineTo(118, i);
-      ctx.stroke();
-    }
-
-    // 取っ手穴
-    ctx.fillStyle = "#2b303a";
-    ctx.fillRect(42, 18, 44, 14);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 function createOutlineMesh(
   geometry: THREE.BufferGeometry,
-  scale = 1.09
+  scale = 1.07
 ): THREE.Mesh {
   const material = new THREE.MeshBasicMaterial({
     color: OUTLINE_COLOR,
@@ -71,6 +31,52 @@ function createOutlineMesh(
   return outline;
 }
 
+function buildCurvedRoadGeometry(): THREE.BufferGeometry {
+  const curvePoints = [
+    new THREE.Vector3(-0.8, 0, 14),
+    new THREE.Vector3(-0.3, 0, 6),
+    new THREE.Vector3(0.4, 0, -1),
+    new THREE.Vector3(-0.2, 0, -8),
+    new THREE.Vector3(-1.4, 0, -15)
+  ];
+  const curve = new THREE.CatmullRomCurve3(curvePoints);
+  const segments = 32;
+  const halfWidth = 1.85;
+  const y = 0.04;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const p = curve.getPoint(t);
+    const tangent = curve.getTangent(t).normalize();
+    const right = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+
+    const leftP = p.clone().addScaledVector(right, -halfWidth);
+    const rightP = p.clone().addScaledVector(right, halfWidth);
+
+    positions.push(leftP.x, y, leftP.z, rightP.x, y, rightP.z);
+    normals.push(0, 1, 0, 0, 1, 0);
+    uvs.push(0, t, 1, t);
+
+    if (i < segments) {
+      const base = i * 2;
+      indices.push(base, base + 2, base + 1);
+      indices.push(base + 1, base + 2, base + 3);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
 export class ThreeSceneRenderer {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -78,8 +84,8 @@ export class ThreeSceneRenderer {
   private camera: THREE.PerspectiveCamera;
   private resizeObserver: ResizeObserver;
   private playerGroup: THREE.Group;
-  private gradientMap: THREE.DataTexture;
-  private cameraOffset = new THREE.Vector3(0, 9.5, 10.5);
+  private ownedTextures: THREE.Texture[] = [];
+  private cameraOffset = new THREE.Vector3(0, 14.5, 18.0);
   private cameraTarget = new THREE.Vector3(0, 0.7, 0);
   private walkPhase = 0;
   private disposed = false;
@@ -90,9 +96,10 @@ export class ThreeSceneRenderer {
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
 
+    const skyTex = this.trackTexture(createSkyTexture());
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xbfe4f7);
-    this.scene.fog = new THREE.Fog(0xd8eef9, 24, 56);
+    this.scene.background = skyTex;
+    this.scene.fog = new THREE.Fog(0xd8eef9, 34, 72);
 
     this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
     this.camera.position.copy(this.cameraOffset);
@@ -113,99 +120,153 @@ export class ThreeSceneRenderer {
     this.renderer.domElement.style.height = "100%";
     container.appendChild(this.renderer.domElement);
 
-    this.gradientMap = createToonGradient();
+    const gradientMap = this.trackTexture(createToonGradient());
 
     this.setupLights();
-    this.setupPlaceholderWorld();
-    this.playerGroup = this.createPlaceholderPlayer();
+    this.setupWorld(gradientMap);
+    this.playerGroup = this.createProtagonist(gradientMap);
     this.scene.add(this.playerGroup);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
   }
 
+  private trackTexture<T extends THREE.Texture>(tex: T): T {
+    this.ownedTextures.push(tex);
+    return tex;
+  }
+
   private setupLights(): void {
     const hemi = new THREE.HemisphereLight(0xf6fbff, 0xa8be9b, 1.15);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff5dc, 1.35);
-    sun.position.set(12, 18, 10);
+    const sun = new THREE.DirectionalLight(0xfff4d6, 1.3);
+    sun.position.set(14, 20, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 45;
-    sun.shadow.camera.left = -16;
-    sun.shadow.camera.right = 16;
-    sun.shadow.camera.top = 16;
-    sun.shadow.camera.bottom = -16;
+    sun.shadow.bias = -0.0008;
+    sun.shadow.camera.near = 4;
+    sun.shadow.camera.far = 52;
+    sun.shadow.camera.left = -18;
+    sun.shadow.camera.right = 18;
+    sun.shadow.camera.top = 18;
+    sun.shadow.camera.bottom = -18;
     this.scene.add(sun);
   }
 
-  private setupPlaceholderWorld(): void {
-    // 地面（明るい昼の草地）
-    const groundGeo = new THREE.PlaneGeometry(36, 36);
-    const groundMat = new THREE.MeshToonMaterial({
-      color: 0xaed28f,
-      gradientMap: this.gradientMap
-    });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
+  private setupWorld(gradientMap: THREE.DataTexture): void {
+    // 地面（淡い色ムラ付き草地）
+    const grassTex = this.trackTexture(createGrassTexture());
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 36),
+      new THREE.MeshToonMaterial({ map: grassTex, gradientMap })
+    );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // 仮の通り
-    const roadMat = new THREE.MeshToonMaterial({
-      color: 0xd8d3c8,
-      gradientMap: this.gradientMap
-    });
-    const road = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 26), roadMat);
-    road.position.set(0, 0.03, 0);
-    road.rotation.y = 0.08;
+    // 緩く曲がった通り
+    const roadTex = this.trackTexture(createRoadTexture());
+    const road = new THREE.Mesh(
+      buildCurvedRoadGeometry(),
+      new THREE.MeshToonMaterial({ map: roadTex, gradientMap })
+    );
     road.receiveShadow = true;
     this.scene.add(road);
 
-    // 遠景の湾（海）
-    const seaGeo = new THREE.PlaneGeometry(90, 40);
-    const seaMat = new THREE.MeshToonMaterial({
-      color: 0x62b4d8,
-      gradientMap: this.gradientMap
-    });
-    const sea = new THREE.Mesh(seaGeo, seaMat);
+    // 遠景の湾（さざ波模様のパステル海）
+    const seaTex = this.trackTexture(createSeaTexture());
+    const sea = new THREE.Mesh(
+      new THREE.PlaneGeometry(96, 44),
+      new THREE.MeshToonMaterial({ map: seaTex, gradientMap })
+    );
     sea.rotation.x = -Math.PI / 2;
-    sea.position.set(0, -0.35, -34);
+    sea.position.set(0, -0.32, -34);
     this.scene.add(sea);
 
-    // 仮の畑エリア（土色のパッチ）
-    const soilMat = new THREE.MeshToonMaterial({
-      color: 0x9d7a5a,
-      gradientMap: this.gradientMap
+    // 畑4区画（うねの入った土盛り）
+    const soilTex = this.trackTexture(createSoilTexture());
+    const soilSideMat = new THREE.MeshToonMaterial({
+      color: 0x7d5b3e,
+      gradientMap
     });
-    const plotPositions = [
-      [-4.2, -1.6],
-      [-6.4, -1.4],
-      [-4.1, 0.8],
-      [-6.3, 1.0]
+    const soilTopMat = new THREE.MeshToonMaterial({
+      map: soilTex,
+      gradientMap
+    });
+    const plotMaterials = [
+      soilSideMat,
+      soilSideMat,
+      soilTopMat,
+      soilSideMat,
+      soilSideMat,
+      soilSideMat
     ];
-    plotPositions.forEach(([x, z]) => {
-      const plot = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 1.8), soilMat);
-      plot.position.set(x, 0.04, z);
+    const plotGeo = new THREE.BoxGeometry(1.9, 0.14, 1.9);
+    const plotPositions = [
+      [-4.1, -1.7, 0.04],
+      [-6.35, -1.45, -0.03],
+      [-4.0, 0.65, -0.02],
+      [-6.25, 0.9, 0.05]
+    ];
+    plotPositions.forEach(([x, z, rot]) => {
+      const plot = new THREE.Mesh(plotGeo, plotMaterials);
+      plot.position.set(x, 0.07, z);
+      plot.rotation.y = rot;
+      plot.castShadow = true;
       plot.receiveShadow = true;
+      plot.add(createOutlineMesh(plotGeo, 1.035));
       this.scene.add(plot);
     });
 
-    // 仮の樹脂製コンテナ（木箱は使わない）
+    // 樹脂製コンテナ3個（木箱は使わない・天面と側面を描き分け）
     const crateConfigs = [
-      { x: 3.4, y: 0.35, z: -1.6, base: "#e07b39", rib: "#b45a21", rot: 0.14 },
-      { x: 4.3, y: 0.35, z: -1.2, base: "#4c8cb8", rib: "#316388", rot: -0.2 },
-      { x: 3.8, y: 1.05, z: -1.4, base: "#7c9885", rib: "#57705f", rot: 0.08 }
+      {
+        x: 3.4,
+        y: 0.35,
+        z: -1.6,
+        base: "#e07b39",
+        rib: "#b0561d",
+        hi: "#ed975e",
+        rot: 0.16
+      },
+      {
+        x: 4.35,
+        y: 0.35,
+        z: -1.15,
+        base: "#4c8cb8",
+        rib: "#2e5e80",
+        hi: "#6ea8d0",
+        rot: -0.22
+      },
+      {
+        x: 3.82,
+        y: 1.05,
+        z: -1.38,
+        base: "#7c9885",
+        rib: "#536b5b",
+        hi: "#98b1a0",
+        rot: 0.09
+      }
     ];
-    const crateGeo = new THREE.BoxGeometry(0.9, 0.7, 0.65);
-    crateConfigs.forEach(({ x, y, z, base, rib, rot }) => {
-      const mat = new THREE.MeshToonMaterial({
-        map: createCrateTexture(base, rib),
-        gradientMap: this.gradientMap
+    const crateGeo = new THREE.BoxGeometry(0.92, 0.7, 0.66);
+    crateConfigs.forEach(({ x, y, z, base, rib, hi, rot }) => {
+      const sideMat = new THREE.MeshToonMaterial({
+        map: this.trackTexture(createCrateSideTexture(base, rib, hi)),
+        gradientMap
       });
-      const crate = new THREE.Mesh(crateGeo, mat);
+      const topMat = new THREE.MeshToonMaterial({
+        map: this.trackTexture(createCrateTopTexture(base, rib)),
+        gradientMap
+      });
+      const crate = new THREE.Mesh(crateGeo, [
+        sideMat,
+        sideMat,
+        topMat,
+        sideMat,
+        sideMat,
+        sideMat
+      ]);
       crate.position.set(x, y, z);
       crate.rotation.y = rot;
       crate.castShadow = true;
@@ -214,110 +275,261 @@ export class ThreeSceneRenderer {
       this.scene.add(crate);
     });
 
-    // 落ち着いた彩度の仮住宅シルエット（不規則な高さ・向き）
-    const houses = [
-      { x: 5.5, z: -6.5, w: 3.6, h: 3.4, d: 3.2, wall: 0xebe6dc, roof: 0x5c6068, rot: -0.08 },
-      { x: -5.8, z: -6.8, w: 3.2, h: 3.0, d: 3.0, wall: 0xd5d1c8, roof: 0x625852, rot: 0.11 }
-    ];
-    houses.forEach((h) => {
-      const group = new THREE.Group();
-      group.position.set(h.x, 0, h.z);
-      group.rotation.y = h.rot;
-
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(h.w, h.h, h.d),
-        new THREE.MeshToonMaterial({ color: h.wall, gradientMap: this.gradientMap })
-      );
-      body.position.y = h.h / 2;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      group.add(body);
-
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(Math.max(h.w, h.d) * 0.78, 1.6, 4),
-        new THREE.MeshToonMaterial({ color: h.roof, gradientMap: this.gradientMap })
-      );
-      roof.position.y = h.h + 0.75;
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      group.add(roof);
-
-      this.scene.add(group);
+    // 住宅2軒（切り妻屋根＋軒の出＋窓・玄関＋落ち着いた彩度）
+    this.addHouse({
+      x: 5.7,
+      z: -6.5,
+      w: 3.8,
+      h: 3.3,
+      d: 3.2,
+      wallColor: "#eae5db",
+      trimColor: "#78736b",
+      roofColor: "#585c66",
+      roofLine: "#43464f",
+      rot: -0.1,
+      hasDoor: true,
+      gradientMap
+    });
+    this.addHouse({
+      x: -5.9,
+      z: -6.8,
+      w: 3.3,
+      h: 2.95,
+      d: 3.0,
+      wallColor: "#d6d1c6",
+      trimColor: "#6d645c",
+      roofColor: "#615650",
+      roofLine: "#49403b",
+      rot: 0.13,
+      hasDoor: false,
+      gradientMap
     });
   }
 
-  private createPlaceholderPlayer(): THREE.Group {
+  private addHouse(cfg: {
+    x: number;
+    z: number;
+    w: number;
+    h: number;
+    d: number;
+    wallColor: string;
+    trimColor: string;
+    roofColor: string;
+    roofLine: string;
+    rot: number;
+    hasDoor: boolean;
+    gradientMap: THREE.DataTexture;
+  }): void {
+    const group = new THREE.Group();
+    group.position.set(cfg.x, 0, cfg.z);
+    group.rotation.y = cfg.rot;
+
+    const frontWallMat = new THREE.MeshToonMaterial({
+      map: this.trackTexture(
+        createHouseWallTexture(cfg.wallColor, cfg.trimColor, "#7ea2b8", cfg.hasDoor)
+      ),
+      gradientMap: cfg.gradientMap
+    });
+    const sideWallMat = new THREE.MeshToonMaterial({
+      map: this.trackTexture(
+        createHouseWallTexture(cfg.wallColor, cfg.trimColor, "#7ea2b8", false)
+      ),
+      gradientMap: cfg.gradientMap
+    });
+    const bodyGeo = new THREE.BoxGeometry(cfg.w, cfg.h, cfg.d);
+    const body = new THREE.Mesh(bodyGeo, [
+      sideWallMat,
+      sideWallMat,
+      sideWallMat,
+      sideWallMat,
+      frontWallMat,
+      sideWallMat
+    ]);
+    body.position.y = cfg.h / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.add(createOutlineMesh(bodyGeo, 1.028));
+    group.add(body);
+
+    // 軒の出のある切り妻屋根（三角柱を押し出し）
+    const overhangX = 0.34;
+    const overhangZ = 0.32;
+    const roofHeight = 1.35;
+    const halfD = cfg.d / 2 + overhangZ;
+
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfD, 0);
+    shape.lineTo(0, roofHeight);
+    shape.lineTo(halfD, 0);
+    shape.closePath();
+
+    const roofGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: cfg.w + overhangX * 2,
+      bevelEnabled: false
+    });
+    roofGeo.rotateY(Math.PI / 2);
+    roofGeo.translate(-(cfg.w + overhangX * 2) / 2, cfg.h - 0.08, 0);
+
+    const roofMat = new THREE.MeshToonMaterial({
+      map: this.trackTexture(createRoofTileTexture(cfg.roofColor, cfg.roofLine)),
+      gradientMap: cfg.gradientMap
+    });
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    group.add(roof);
+
+    // 棟（屋根の一番上のライン）
+    const ridgeGeo = new THREE.BoxGeometry(cfg.w + overhangX * 2 + 0.06, 0.14, 0.18);
+    const ridgeMat = new THREE.MeshToonMaterial({
+      color: cfg.roofLine,
+      gradientMap: cfg.gradientMap
+    });
+    const ridge = new THREE.Mesh(ridgeGeo, ridgeMat);
+    ridge.position.y = cfg.h + roofHeight - 0.06;
+    group.add(ridge);
+
+    this.scene.add(group);
+  }
+
+  private createProtagonist(gradientMap: THREE.DataTexture): THREE.Group {
+    // visual-direction.md 準拠:
+    // ほつれのない麦わら帽子を少し傾けてかぶり、濃いティールの髪、
+    // マスタードのシャツ、藍のオーバーオール、半目・丸い鼻・小さい口、
+    // 太い輪郭、平たい色、シワ・関節・スカーフなし。
     const group = new THREE.Group();
 
-    // 藍のオーバーオール
-    const bodyGeo = new THREE.CapsuleGeometry(0.32, 0.42, 6, 12);
-    const bodyMat = new THREE.MeshToonMaterial({
-      color: 0x2e4a7d,
-      gradientMap: this.gradientMap
+    // 靴（シンプルな丸塊）
+    const shoeGeo = new THREE.BoxGeometry(0.18, 0.12, 0.28);
+    const shoeMat = new THREE.MeshToonMaterial({
+      color: 0x5c4636,
+      gradientMap
     });
-    const body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.position.y = 0.56;
+    [-0.14, 0.14].forEach((x) => {
+      const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+      shoe.position.set(x, 0.06, 0.04);
+      shoe.castShadow = true;
+      shoe.add(createOutlineMesh(shoeGeo, 1.14));
+      group.add(shoe);
+    });
+
+    // 藍のオーバーオール（胴体）
+    const bodyGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.62, 16);
+    const overallMat = new THREE.MeshToonMaterial({
+      color: 0x2c4b7c,
+      gradientMap
+    });
+    const body = new THREE.Mesh(bodyGeo, overallMat);
+    body.position.y = 0.42;
     body.castShadow = true;
     body.add(createOutlineMesh(bodyGeo, 1.1));
     group.add(body);
 
-    // マスタードのシャツ（肩・腕まわり）
-    const shirtGeo = new THREE.CylinderGeometry(0.34, 0.3, 0.24, 12);
+    // マスタードのシャツ（肩・腕）
     const shirtMat = new THREE.MeshToonMaterial({
-      color: 0xd9a13b,
-      gradientMap: this.gradientMap
+      color: 0xdfa237,
+      gradientMap
     });
+    const shirtGeo = new THREE.CylinderGeometry(0.27, 0.29, 0.28, 16);
     const shirt = new THREE.Mesh(shirtGeo, shirtMat);
-    shirt.position.y = 0.84;
-    shirt.add(createOutlineMesh(shirtGeo, 1.09));
+    shirt.position.y = 0.8;
+    shirt.castShadow = true;
+    shirt.add(createOutlineMesh(shirtGeo, 1.1));
     group.add(shirt);
 
-    // 頭
-    const headGeo = new THREE.SphereGeometry(0.34, 16, 14);
+    const armGeo = new THREE.CapsuleGeometry(0.085, 0.22, 4, 8);
+    [-0.33, 0.33].forEach((x, idx) => {
+      const arm = new THREE.Mesh(armGeo, shirtMat);
+      arm.position.set(x, 0.68, 0);
+      arm.rotation.z = idx === 0 ? 0.24 : -0.24;
+      arm.castShadow = true;
+      arm.add(createOutlineMesh(armGeo, 1.15));
+      group.add(arm);
+    });
+
+    // オーバーオールの胸当て（前側に平たく配置）
+    const bibGeo = new THREE.BoxGeometry(0.32, 0.26, 0.08);
+    const bib = new THREE.Mesh(bibGeo, overallMat);
+    bib.position.set(0, 0.72, 0.24);
+    group.add(bib);
+
+    // 肩紐2本
+    const strapGeo = new THREE.BoxGeometry(0.07, 0.28, 0.06);
+    [-0.12, 0.12].forEach((x) => {
+      const strap = new THREE.Mesh(strapGeo, overallMat);
+      strap.position.set(x, 0.85, 0.22);
+      group.add(strap);
+    });
+
+    // 頭（顔テクスチャ付き）
+    const headGeo = new THREE.SphereGeometry(0.35, 20, 16);
+    const faceTex = this.trackTexture(createProtagonistFaceTexture());
     const headMat = new THREE.MeshToonMaterial({
-      color: 0xf4d5b6,
-      gradientMap: this.gradientMap
+      map: faceTex,
+      gradientMap
     });
     const head = new THREE.Mesh(headGeo, headMat);
     head.position.y = 1.24;
+    // SphereGeometry の中央(u=0.5)を +Z 正面へ向ける
+    head.rotation.y = -Math.PI / 2;
     head.castShadow = true;
-    head.add(createOutlineMesh(headGeo, 1.08));
+    head.add(createOutlineMesh(headGeo, 1.09));
     group.add(head);
 
-    // 濃いティールの髪（後ろ側）
-    const hairGeo = new THREE.SphereGeometry(0.35, 14, 10);
+    // 濃いティールの髪（後ろ側とシンプルな前髪塊）
     const hairMat = new THREE.MeshToonMaterial({
-      color: 0x1e4d54,
-      gradientMap: this.gradientMap
+      color: 0x1d4d55,
+      gradientMap
     });
-    const hair = new THREE.Mesh(hairGeo, hairMat);
-    hair.position.set(0, 1.3, -0.05);
-    hair.scale.set(1, 0.86, 0.96);
-    group.add(hair);
+    const backHairGeo = new THREE.SphereGeometry(0.36, 16, 12);
+    const backHair = new THREE.Mesh(backHairGeo, hairMat);
+    backHair.position.set(0, 1.29, -0.08);
+    backHair.scale.set(1.02, 0.9, 0.95);
+    backHair.add(createOutlineMesh(backHairGeo, 1.06));
+    group.add(backHair);
+
+    const bangsGeo = new THREE.SphereGeometry(0.3, 14, 10);
+    const bangs = new THREE.Mesh(bangsGeo, hairMat);
+    bangs.position.set(0, 1.44, 0.1);
+    bangs.scale.set(1.12, 0.42, 0.85);
+    group.add(bangs);
 
     // ほつれのない麦わら帽子（少し傾けてかぶる）
     const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 1.48, 0);
-    hatGroup.rotation.z = -0.14;
+    hatGroup.position.set(0, 1.5, -0.01);
+    hatGroup.rotation.z = -0.15;
+    hatGroup.rotation.x = -0.06;
 
-    const brimGeo = new THREE.CylinderGeometry(0.58, 0.62, 0.06, 18);
     const hatMat = new THREE.MeshToonMaterial({
-      color: 0xe6c87a,
-      gradientMap: this.gradientMap
+      color: 0xe9cb78,
+      gradientMap
     });
+    const brimGeo = new THREE.CylinderGeometry(0.6, 0.64, 0.055, 22);
     const brim = new THREE.Mesh(brimGeo, hatMat);
     brim.castShadow = true;
-    brim.add(createOutlineMesh(brimGeo, 1.06));
+    brim.add(createOutlineMesh(brimGeo, 1.07));
     hatGroup.add(brim);
 
-    const crownGeo = new THREE.CylinderGeometry(0.3, 0.36, 0.28, 16);
+    const crownGeo = new THREE.CylinderGeometry(0.3, 0.36, 0.28, 18);
     const crown = new THREE.Mesh(crownGeo, hatMat);
     crown.position.y = 0.14;
-    crown.add(createOutlineMesh(crownGeo, 1.07));
+    crown.castShadow = true;
+    crown.add(createOutlineMesh(crownGeo, 1.08));
     hatGroup.add(crown);
+
+    const ribbonGeo = new THREE.CylinderGeometry(0.355, 0.365, 0.06, 18);
+    const ribbonMat = new THREE.MeshToonMaterial({
+      color: 0x3b6380,
+      gradientMap
+    });
+    const ribbon = new THREE.Mesh(ribbonGeo, ribbonMat);
+    ribbon.position.y = 0.06;
+    hatGroup.add(ribbon);
 
     group.add(hatGroup);
 
+    // 家の高さ約1/3（約1.85m 対 家屋根込み約4.6m）になるよう少しスケール調整
+    group.scale.setScalar(0.96);
     group.position.set(0, 0, 2.2);
     return group;
   }
@@ -381,19 +593,15 @@ export class ThreeSceneRenderer {
     if (this.disposed) return;
     this.disposed = true;
     this.resizeObserver.disconnect();
-    this.gradientMap.dispose();
+    this.ownedTextures.forEach((tex) => tex.dispose());
+    this.ownedTextures = [];
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();
         const materials = Array.isArray(obj.material)
           ? obj.material
           : [obj.material];
-        materials.forEach((m) => {
-          if (m instanceof THREE.MeshToonMaterial && m.map) {
-            m.map.dispose();
-          }
-          m.dispose();
-        });
+        materials.forEach((m) => m.dispose());
       }
     });
     this.renderer.dispose();
