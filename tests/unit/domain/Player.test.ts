@@ -8,6 +8,60 @@ describe("Player (Domain Entity)", () => {
     expect(player.getItemCount("turnip")).toBe(0);
   });
 
+  describe("位置と移動", () => {
+    it("移動入力に応じてドメイン上の位置が更新される", () => {
+      const player = new Player({ initialPosition: { x: 0, z: 4 } });
+
+      player.move({ x: 1, y: 0 }, 0.5);
+
+      expect(player.getPosition().x).toBeCloseTo(2.1);
+      expect(player.getPosition().z).toBe(4);
+    });
+
+    it("家・畑・樹脂製コンテナを通り抜けない", () => {
+      const approaches = [
+        {
+          initialPosition: { x: 5.7, z: -2 },
+          move: { x: 0, y: -1 },
+          blockedBefore: -4.7
+        },
+        {
+          initialPosition: { x: -4.1, z: -4 },
+          move: { x: 0, y: 1 },
+          blockedBefore: -3.1
+        },
+        {
+          initialPosition: { x: 3.4, z: 1 },
+          move: { x: 0, y: -1 },
+          blockedBefore: -1
+        }
+      ];
+
+      for (const approach of approaches) {
+        const player = new Player({ initialPosition: approach.initialPosition });
+        player.move(approach.move, 1);
+        expect(player.getPosition().z).toBeGreaterThan(approach.blockedBefore);
+      }
+    });
+
+    it("障害物に沿う方向へ滑って移動できる", () => {
+      const player = new Player({ initialPosition: { x: -2.5, z: -1.7 } });
+
+      player.move({ x: -1, y: 1 }, 1);
+
+      expect(player.getPosition().x).toBeCloseTo(-2.8, 1);
+      expect(player.getPosition().z).toBeGreaterThan(-1.5);
+    });
+
+    it("ワールド外周の±10で停止する", () => {
+      const player = new Player({ initialPosition: { x: 9, z: -9 } });
+
+      player.move({ x: 1, y: -1 }, 1);
+
+      expect(player.getPosition()).toEqual({ x: 10, z: -10 });
+    });
+  });
+
   describe("所持金の加算と消費", () => {
     it("所持金を加算できる", () => {
       const player = new Player();

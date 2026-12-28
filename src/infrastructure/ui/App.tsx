@@ -61,7 +61,11 @@ export function App({ controller }: AppProps) {
       const latestHud = controller.getHUDViewModel();
       const isStopped = latestHud.isPaused || Boolean(latestHud.activeDialogue);
 
-      renderer.update(dtSeconds, input.getMoveVector(), isStopped);
+      const move = input.getMoveVector();
+      if (!isStopped) {
+        controller.onMove(move, dtSeconds);
+      }
+      renderer.update(dtSeconds, move, isStopped, controller.getPlayerPosition());
 
       hudAccumulator += dtSeconds;
       if (hudAccumulator >= 0.1) {

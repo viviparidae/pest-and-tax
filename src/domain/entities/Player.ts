@@ -1,14 +1,34 @@
+import {
+  moveWithinWorld,
+  type MovementVector,
+  type WorldPosition
+} from "../WorldCollision";
+
 export interface PlayerProps {
   initialGold?: number;
+  initialPosition?: WorldPosition;
 }
+
+export type PlayerPosition = WorldPosition;
+export type PlayerMovement = MovementVector;
 
 export class Player {
   private gold: number;
   private inventory: Map<string, number>;
+  private position: PlayerPosition;
 
   constructor(props?: PlayerProps) {
     this.gold = props?.initialGold ?? 0;
     this.inventory = new Map();
+    this.position = props?.initialPosition ?? { x: 0, z: 2.2 };
+  }
+
+  public getPosition(): PlayerPosition {
+    return { ...this.position };
+  }
+
+  public move(vector: PlayerMovement, deltaSeconds: number): void {
+    this.position = moveWithinWorld(this.position, vector, deltaSeconds);
   }
 
   public getGold(): number {

@@ -1,7 +1,7 @@
 import { SafetyTimer } from "../../domain/entities/SafetyTimer";
 import { CropField } from "../../domain/entities/CropField";
 import { DefenseFacility } from "../../domain/entities/DefenseFacility";
-import { Player } from "../../domain/entities/Player";
+import { Player, type PlayerMovement, type PlayerPosition } from "../../domain/entities/Player";
 import { VillageTax } from "../../domain/entities/VillageTax";
 import { VillagerNpc } from "../../domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../domain/entities/ScavengeSpot";
@@ -72,6 +72,14 @@ export class GameController {
 
   public onTick(deltaTimeSeconds: number): void {
     this.tickUseCase.execute(deltaTimeSeconds);
+  }
+
+  public onMove(vector: PlayerMovement, deltaTimeSeconds: number): void {
+    this.player.move(vector, deltaTimeSeconds);
+  }
+
+  public getPlayerPosition(): PlayerPosition {
+    return this.player.getPosition();
   }
 
   public onWind(): void {

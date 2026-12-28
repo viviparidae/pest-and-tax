@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { MoveVector } from "../input/InputAdapter";
+import type { PlayerPosition } from "../../domain/entities/Player";
 import {
   createCrateSideTexture,
   createCrateTopTexture,
@@ -15,8 +16,6 @@ import {
 } from "./textures";
 
 const OUTLINE_COLOR = 0x262936;
-const PLAYER_MOVE_SPEED = 4.2;
-const WORLD_BOUND = 10;
 
 function createOutlineMesh(
   geometry: THREE.BufferGeometry,
@@ -534,22 +533,20 @@ export class ThreeSceneRenderer {
     return group;
   }
 
-  public update(deltaSeconds: number, move: MoveVector, isPaused: boolean): void {
+  public update(
+    deltaSeconds: number,
+    move: MoveVector,
+    isPaused: boolean,
+    playerPosition: PlayerPosition
+  ): void {
     if (this.disposed) return;
+
+    this.playerGroup.position.x = playerPosition.x;
+    this.playerGroup.position.z = playerPosition.z;
 
     if (!isPaused) {
       const mag = Math.hypot(move.x, move.y);
       if (mag > 0.05) {
-        this.playerGroup.position.x = THREE.MathUtils.clamp(
-          this.playerGroup.position.x + move.x * PLAYER_MOVE_SPEED * deltaSeconds,
-          -WORLD_BOUND,
-          WORLD_BOUND
-        );
-        this.playerGroup.position.z = THREE.MathUtils.clamp(
-          this.playerGroup.position.z + move.y * PLAYER_MOVE_SPEED * deltaSeconds,
-          -WORLD_BOUND,
-          WORLD_BOUND
-        );
         this.playerGroup.rotation.y = Math.atan2(move.x, move.y);
 
         this.walkPhase += deltaSeconds * 11 * mag;
