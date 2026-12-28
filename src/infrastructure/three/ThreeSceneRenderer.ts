@@ -495,9 +495,9 @@ export class ThreeSceneRenderer {
 
     // ほつれのない麦わら帽子（少し傾けてかぶる）
     const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 1.5, -0.01);
+    hatGroup.position.set(0, 1.58, -0.09);
     hatGroup.rotation.z = -0.15;
-    hatGroup.rotation.x = -0.06;
+    hatGroup.rotation.x = -0.38;
 
     const hatMat = new THREE.MeshToonMaterial({
       color: 0xe9cb78,
