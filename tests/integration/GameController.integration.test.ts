@@ -179,4 +179,76 @@ describe("GameController Integration", () => {
     });
     expect(controller.onMainAction()).toBe(false);
   });
+
+  it("樹脂コンテナのそばで出荷ボタンに切り替わり、収穫物があるときだけ出荷して所持金が増える", () => {
+    // 初期位置から樹脂コンテナ（x=3.4, z=-1.6）の手前へ移動
+    controller.onMove({ x: 1, y: -0.8 }, 0.8);
+
+    // 収穫物が0個のときは無効な「出荷する」
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "SHIP",
+      label: "出荷する",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    expect(controller.getHUDViewModel().gold).toBe(100);
+    expect(controller.getHUDViewModel().shippingMessage).toBeNull();
+
+    // カブ1個を持つと「出荷する」が有効になる
+    player.addItem("turnip", 1);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "SHIP",
+      label: "出荷する",
+      disabled: false
+    });
+
+    // 一時停止中は無効で出荷できない
+    controller.onTogglePause();
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    expect(player.getItemCount("turnip")).toBe(1);
+    controller.onTogglePause();
+
+    // 出荷すると所持金が20G増え、所持数が0になり、メッセージが出る
+    expect(controller.onMainAction()).toBe(true);
+    expect(player.getItemCount("turnip")).toBe(0);
+    expect(controller.getHUDViewModel().gold).toBe(120);
+    expect(controller.getHUDViewModel().shippingMessage).toBe("カブ×1を出荷して 20G");
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "SHIP",
+      label: "出荷する",
+      disabled: true
+    });
+
+    // 2.5秒経過でフィードバックメッセージが消える
+    controller.onTick(2.5);
+    expect(controller.getHUDViewModel().shippingMessage).toBeNull();
+
+    // 複数種類をまとめて出荷
+    player.addItem("turnip", 2);
+    player.addItem("pumpkin", 1);
+    expect(controller.onMainAction()).toBe(true);
+    expect(player.getItemCount("turnip")).toBe(0);
+    expect(player.getItemCount("pumpkin")).toBe(0);
+    expect(controller.getHUDViewModel().gold).toBe(260);
+    expect(controller.getHUDViewModel().shippingMessage).toBe(
+      "カブ×2・カボチャ×1を出荷して 140G"
+    );
+
+    // タイマー切れ後は出荷できない
+    player.addItem("turnip", 1);
+    controller.onTick(90);
+    expect(controller.getHUDViewModel().isExpired).toBe(true);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    expect(player.getItemCount("turnip")).toBe(1);
+  });
 });

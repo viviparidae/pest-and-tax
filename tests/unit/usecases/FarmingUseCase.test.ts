@@ -53,9 +53,46 @@ describe("FarmingUseCase (Usecase Unit)", () => {
 
   it("作物がない状態での一括出荷は0G獲得となる", () => {
     const result = useCase.shipAll();
-    expect(result.totalEarned).toBe(0);
-    expect(result.count).toBe(0);
+    expect(result).toEqual({
+      totalEarned: 0,
+      count: 0,
+      turnipCount: 0,
+      pumpkinCount: 0
+    });
     expect(player.getGold()).toBe(0);
+  });
+
+  it("カブだけを持っている状態で一括出荷すると個数×20G増え、所持数が0になる", () => {
+    player.addItem("turnip", 3);
+
+    const result = useCase.shipAll();
+
+    expect(result).toEqual({
+      totalEarned: 60,
+      count: 3,
+      turnipCount: 3,
+      pumpkinCount: 0
+    });
+    expect(player.getGold()).toBe(60);
+    expect(player.getItemCount("turnip")).toBe(0);
+  });
+
+  it("カブとカボチャを持っている状態で一括出荷すると既存sellPrice合計が増え、両方0になる", () => {
+    player.addGold(15);
+    player.addItem("turnip", 2);
+    player.addItem("pumpkin", 1);
+
+    const result = useCase.shipAll();
+
+    expect(result).toEqual({
+      totalEarned: 140,
+      count: 3,
+      turnipCount: 2,
+      pumpkinCount: 1
+    });
+    expect(player.getGold()).toBe(155);
+    expect(player.getItemCount("turnip")).toBe(0);
+    expect(player.getItemCount("pumpkin")).toBe(0);
   });
 });
 

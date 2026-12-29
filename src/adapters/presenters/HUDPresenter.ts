@@ -5,12 +5,11 @@ import { DefenseFacility } from "../../domain/entities/DefenseFacility";
 import { VillageTax } from "../../domain/entities/VillageTax";
 import { CropGrowthStage, CropType } from "../../domain/entities/Crop";
 import {
-  ACTIVE_FARM_PLOT,
   ACTIVE_FARM_PLOT_ID,
-  isNearFarmPlot
+  resolveNearestInteractable
 } from "../../domain/WorldCollision";
 
-export type MainActionType = "NONE" | "PLANT" | "HARVEST" | "CLOSE_DIALOGUE";
+export type MainActionType = "NONE" | "PLANT" | "HARVEST" | "SHIP" | "CLOSE_DIALOGUE";
 
 export interface MainActionViewModel {
   type: MainActionType;
@@ -41,6 +40,7 @@ export interface HUDViewModel {
   activeDialogue?: { name: string; message: string; quest: string } | null;
   mainAction?: MainActionViewModel;
   activePlot?: PlotVisualState;
+  shippingMessage?: string | null;
 }
 
 export class HUDPresenter {
@@ -58,20 +58,27 @@ export class HUDPresenter {
       return { type: "NONE", label: "たいき", disabled: true };
     }
 
-    if (!isNearFarmPlot(player.getPosition(), ACTIVE_FARM_PLOT)) {
-      return { type: "NONE", label: "たいき", disabled: true };
+    const target = resolveNearestInteractable(player.getPosition());
+    if (target === "FARM_PLOT") {
+      const crop = field.getCrop(ACTIVE_FARM_PLOT_ID);
+      if (!crop) {
+        return { type: "PLANT", label: "まく", disabled: false };
+      }
+
+      if (crop.isHarvestable()) {
+        return { type: "HARVEST", label: "収穫する", disabled: false };
+      }
+
+      return { type: "NONE", label: "育成中", disabled: true };
     }
 
-    const crop = field.getCrop(ACTIVE_FARM_PLOT_ID);
-    if (!crop) {
-      return { type: "PLANT", label: "まく", disabled: false };
+    if (target === "SHIPPING_CRATE") {
+      const hasShippableCrop =
+        player.getItemCount("turnip") + player.getItemCount("pumpkin") > 0;
+      return { type: "SHIP", label: "出荷する", disabled: !hasShippableCrop };
     }
 
-    if (crop.isHarvestable()) {
-      return { type: "HARVEST", label: "収穫する", disabled: false };
-    }
-
-    return { type: "NONE", label: "育成中", disabled: true };
+    return { type: "NONE", label: "たいき", disabled: true };
   }
 
   public static present(
@@ -84,6 +91,7 @@ export class HUDPresenter {
       currentArea?: string;
       mvpCleared?: boolean;
       activeDialogue?: { name: string; message: string; quest: string } | null;
+      shippingMessage?: string | null;
     }
   ): HUDViewModel {
     const max = timer.getMaxSeconds();
@@ -112,7 +120,8 @@ export class HUDPresenter {
         stage: activeCrop ? activeCrop.getGrowthStage() : null,
         progress: activeCrop ? activeCrop.getGrowthProgress() : 0,
         cropType: activeCrop ? activeCrop.getType() : null
-      }
+      },
+      shippingMessage: extra?.shippingMessage ?? null
     };
   }
 }

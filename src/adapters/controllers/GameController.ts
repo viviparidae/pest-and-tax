@@ -7,14 +7,13 @@ import { VillagerNpc } from "../../domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../domain/entities/ScavengeSpot";
 import { CropType } from "../../domain/entities/Crop";
 import {
-  ACTIVE_FARM_PLOT,
   ACTIVE_FARM_PLOT_ID,
-  isNearFarmPlot
+  resolveNearestInteractable
 } from "../../domain/WorldCollision";
 import { TickGameUseCase } from "../../usecases/TickGameUseCase";
 import { WindTimerUseCase } from "../../usecases/WindTimerUseCase";
 import { UpgradeDefenseUseCase } from "../../usecases/UpgradeDefenseUseCase";
-import { FarmingUseCase } from "../../usecases/FarmingUseCase";
+import { FarmingUseCase, type ShippingResult } from "../../usecases/FarmingUseCase";
 import { PayTaxUseCase } from "../../usecases/PayTaxUseCase";
 import { ExploreUseCase } from "../../usecases/ExploreUseCase";
 import { HUDPresenter, HUDViewModel } from "../presenters/HUDPresenter";
@@ -26,6 +25,19 @@ export interface GameControllerProps {
   player: Player;
   tax?: VillageTax;
   npc?: VillagerNpc;
+}
+
+const SHIPPING_FEEDBACK_SECONDS = 2.5;
+
+function formatShippingMessage(result: ShippingResult): string {
+  const parts: string[] = [];
+  if (result.turnipCount > 0) {
+    parts.push(`カブ×${result.turnipCount}`);
+  }
+  if (result.pumpkinCount > 0) {
+    parts.push(`カボチャ×${result.pumpkinCount}`);
+  }
+  return `${parts.join("・")}を出荷して ${result.totalEarned}G`;
 }
 
 export class GameController {
@@ -44,6 +56,8 @@ export class GameController {
   private exploreUseCase: ExploreUseCase;
 
   private activeDialogue: { name: string; message: string; quest: string } | null = null;
+  private shippingMessage: string | null = null;
+  private shippingMessageRemainingSeconds = 0;
 
   constructor(props: GameControllerProps) {
     this.timer = props.timer;
@@ -77,6 +91,15 @@ export class GameController {
 
   public onTick(deltaTimeSeconds: number): void {
     this.tickUseCase.execute(deltaTimeSeconds);
+    if (!this.timer.isPaused() && this.shippingMessageRemainingSeconds > 0) {
+      this.shippingMessageRemainingSeconds = Math.max(
+        0,
+        this.shippingMessageRemainingSeconds - deltaTimeSeconds
+      );
+      if (this.shippingMessageRemainingSeconds === 0) {
+        this.shippingMessage = null;
+      }
+    }
   }
 
   public onMove(vector: PlayerMovement, deltaTimeSeconds: number): void {
@@ -113,17 +136,22 @@ export class GameController {
       return false;
     }
 
-    if (!isNearFarmPlot(this.player.getPosition(), ACTIVE_FARM_PLOT)) {
+    const target = resolveNearestInteractable(this.player.getPosition());
+    if (target === "FARM_PLOT") {
+      const crop = this.field.getCrop(ACTIVE_FARM_PLOT_ID);
+      if (!crop) {
+        return this.onPlantAndWater(ACTIVE_FARM_PLOT_ID, CropType.BASIC_TURNIP);
+      }
+
+      if (crop.isHarvestable()) {
+        return this.onHarvest(ACTIVE_FARM_PLOT_ID);
+      }
+
       return false;
     }
 
-    const crop = this.field.getCrop(ACTIVE_FARM_PLOT_ID);
-    if (!crop) {
-      return this.onPlantAndWater(ACTIVE_FARM_PLOT_ID, CropType.BASIC_TURNIP);
-    }
-
-    if (crop.isHarvestable()) {
-      return this.onHarvest(ACTIVE_FARM_PLOT_ID);
+    if (target === "SHIPPING_CRATE") {
+      return this.onShipAll() > 0;
     }
 
     return false;
@@ -131,6 +159,10 @@ export class GameController {
 
   public onShipAll(): number {
     const res = this.farmingUseCase.shipAll();
+    if (res.count > 0) {
+      this.shippingMessage = formatShippingMessage(res);
+      this.shippingMessageRemainingSeconds = SHIPPING_FEEDBACK_SECONDS;
+    }
     return res.totalEarned;
   }
 
@@ -180,7 +212,8 @@ export class GameController {
     return HUDPresenter.present(this.timer, this.player, this.field, this.defense, this.tax, {
       currentArea: this.exploreUseCase.getCurrentArea(),
       mvpCleared: this.exploreUseCase.isMvpCleared(),
-      activeDialogue: this.activeDialogue
+      activeDialogue: this.activeDialogue,
+      shippingMessage: this.shippingMessage
     });
   }
 

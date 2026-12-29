@@ -2,7 +2,11 @@ import * as THREE from "three";
 import type { MoveVector } from "../input/InputAdapter";
 import type { PlayerPosition } from "../../domain/entities/Player";
 import { CropGrowthStage } from "../../domain/entities/Crop";
-import { ACTIVE_FARM_PLOT_ID, FARM_PLOT_BOXES } from "../../domain/WorldCollision";
+import {
+  ACTIVE_FARM_PLOT_ID,
+  FARM_PLOT_BOXES,
+  SHIPPING_CRATE_BOXES
+} from "../../domain/WorldCollision";
 import {
   createCrateSideTexture,
   createCrateTopTexture,
@@ -222,37 +226,14 @@ export class ThreeSceneRenderer {
     });
 
     // 樹脂製コンテナ3個（木箱は使わない・天面と側面を描き分け）
-    const crateConfigs = [
-      {
-        x: 3.4,
-        y: 0.35,
-        z: -1.6,
-        base: "#e07b39",
-        rib: "#b0561d",
-        hi: "#ed975e",
-        rot: 0.16
-      },
-      {
-        x: 4.35,
-        y: 0.35,
-        z: -1.15,
-        base: "#4c8cb8",
-        rib: "#2e5e80",
-        hi: "#6ea8d0",
-        rot: -0.22
-      },
-      {
-        x: 3.82,
-        y: 1.05,
-        z: -1.38,
-        base: "#7c9885",
-        rib: "#536b5b",
-        hi: "#98b1a0",
-        rot: 0.09
-      }
+    const crateStyles = [
+      { y: 0.35, base: "#e07b39", rib: "#b0561d", hi: "#ed975e" },
+      { y: 0.35, base: "#4c8cb8", rib: "#2e5e80", hi: "#6ea8d0" },
+      { y: 1.05, base: "#7c9885", rib: "#536b5b", hi: "#98b1a0" }
     ];
     const crateGeo = new THREE.BoxGeometry(0.92, 0.7, 0.66);
-    crateConfigs.forEach(({ x, y, z, base, rib, hi, rot }) => {
+    SHIPPING_CRATE_BOXES.forEach(({ x, z, rotation }, index) => {
+      const { y, base, rib, hi } = crateStyles[index];
       const sideMat = new THREE.MeshToonMaterial({
         map: this.trackTexture(createCrateSideTexture(base, rib, hi)),
         gradientMap
@@ -270,7 +251,7 @@ export class ThreeSceneRenderer {
         sideMat
       ]);
       crate.position.set(x, y, z);
-      crate.rotation.y = rot;
+      crate.rotation.y = rotation;
       crate.castShadow = true;
       crate.receiveShadow = true;
       crate.add(createOutlineMesh(crateGeo, 1.05));

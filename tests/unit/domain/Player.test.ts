@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { Player } from "../../../src/domain/entities/Player";
-import { ACTIVE_FARM_PLOT, isNearFarmPlot } from "../../../src/domain/WorldCollision";
+import {
+  ACTIVE_FARM_PLOT,
+  SHIPPING_CRATE_BOXES,
+  isNearFarmPlot,
+  isNearShippingCrate,
+  resolveNearestInteractable
+} from "../../../src/domain/WorldCollision";
 
 describe("Player (Domain Entity)", () => {
   it("初期所持金とインベントリが正しく設定される", () => {
@@ -68,6 +74,22 @@ describe("Player (Domain Entity)", () => {
       expect(isNearFarmPlot({ x: -4.0, z: 1.95 }, ACTIVE_FARM_PLOT)).toBe(true);
       expect(isNearFarmPlot({ x: -2.8, z: -1.7 }, ACTIVE_FARM_PLOT)).toBe(false);
       expect(isNearFarmPlot({ x: 3.4, z: -0.5 }, ACTIVE_FARM_PLOT)).toBe(false);
+    });
+
+    it("樹脂製コンテナのそばだけで出荷の近傍判定が有効になる", () => {
+      expect(isNearShippingCrate({ x: 0, z: 2.2 }, SHIPPING_CRATE_BOXES)).toBe(false);
+      expect(isNearShippingCrate({ x: -2.7, z: 0.65 }, SHIPPING_CRATE_BOXES)).toBe(false);
+      expect(isNearShippingCrate({ x: 3.4, z: -0.5 }, SHIPPING_CRATE_BOXES)).toBe(true);
+      expect(isNearShippingCrate({ x: 5.2, z: -1.15 }, SHIPPING_CRATE_BOXES)).toBe(true);
+    });
+
+    it("畑とコンテナの両方に近いときはより近い方を優先する", () => {
+      const plot = { x: 0, z: 0, halfWidth: 0.5, halfDepth: 0.5, rotation: 0 };
+      const crates = [{ x: 2, z: 0, halfWidth: 0.5, halfDepth: 0.5, rotation: 0 }];
+
+      expect(resolveNearestInteractable({ x: 0.8, z: 0 }, plot, crates)).toBe("FARM_PLOT");
+      expect(resolveNearestInteractable({ x: 1.2, z: 0 }, plot, crates)).toBe("SHIPPING_CRATE");
+      expect(resolveNearestInteractable({ x: 10, z: 10 }, plot, crates)).toBeNull();
     });
   });
 

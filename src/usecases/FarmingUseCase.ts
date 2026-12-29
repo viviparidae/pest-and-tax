@@ -16,6 +16,8 @@ export interface FarmingActionResult {
 export interface ShippingResult {
   totalEarned: number;
   count: number;
+  turnipCount: number;
+  pumpkinCount: number;
 }
 
 export class FarmingUseCase {
@@ -88,7 +90,7 @@ export class FarmingUseCase {
     }
 
     this.player.addGold(totalEarned);
-    return { totalEarned, count };
+    return { totalEarned, count, turnipCount, pumpkinCount };
   }
 }
 

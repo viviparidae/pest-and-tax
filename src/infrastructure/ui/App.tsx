@@ -135,6 +135,12 @@ export function App({ controller }: AppProps) {
           </div>
         )}
 
+        {!hud.isExpired && !menuOpen && !hud.activeDialogue && hud.shippingMessage && (
+          <div className="status-banner info" role="status" aria-live="polite">
+            {hud.shippingMessage}
+          </div>
+        )}
+
         {hud.activeDialogue && (
           <div className="overlay-dialog" role="dialog" aria-label="会話">
             <div className="dialog-card">
