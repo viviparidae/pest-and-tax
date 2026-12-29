@@ -6,6 +6,10 @@ export interface CollisionBox {
   rotation: number;
 }
 
+export interface FarmPlotDefinition extends CollisionBox {
+  id: string;
+}
+
 export interface WorldPosition {
   x: number;
   z: number;
@@ -19,12 +23,20 @@ export interface MovementVector {
 export const PLAYER_MOVE_SPEED = 4.2;
 export const PLAYER_COLLISION_RADIUS = 0.32;
 export const WORLD_BOUND = 10;
+export const ACTIVE_FARM_PLOT_ID = "plot-1";
+export const FARM_INTERACT_DISTANCE = 1.1;
+
+export const FARM_PLOT_BOXES: readonly FarmPlotDefinition[] = [
+  { id: "plot-2", x: -4.1, z: -1.7, halfWidth: 0.95, halfDepth: 0.95, rotation: 0.04 },
+  { id: "plot-3", x: -6.35, z: -1.45, halfWidth: 0.95, halfDepth: 0.95, rotation: -0.03 },
+  { id: ACTIVE_FARM_PLOT_ID, x: -4, z: 0.65, halfWidth: 0.95, halfDepth: 0.95, rotation: -0.02 },
+  { id: "plot-4", x: -6.25, z: 0.9, halfWidth: 0.95, halfDepth: 0.95, rotation: 0.05 }
+];
+
+export const ACTIVE_FARM_PLOT: FarmPlotDefinition = FARM_PLOT_BOXES[2];
 
 export const WORLD_COLLISION_BOXES: readonly CollisionBox[] = [
-  { x: -4.1, z: -1.7, halfWidth: 0.95, halfDepth: 0.95, rotation: 0.04 },
-  { x: -6.35, z: -1.45, halfWidth: 0.95, halfDepth: 0.95, rotation: -0.03 },
-  { x: -4, z: 0.65, halfWidth: 0.95, halfDepth: 0.95, rotation: -0.02 },
-  { x: -6.25, z: 0.9, halfWidth: 0.95, halfDepth: 0.95, rotation: 0.05 },
+  ...FARM_PLOT_BOXES,
   { x: 3.4, z: -1.6, halfWidth: 0.46, halfDepth: 0.33, rotation: 0.16 },
   { x: 4.35, z: -1.15, halfWidth: 0.46, halfDepth: 0.33, rotation: -0.22 },
   { x: 3.82, z: -1.38, halfWidth: 0.46, halfDepth: 0.33, rotation: 0.09 },
@@ -34,23 +46,38 @@ export const WORLD_COLLISION_BOXES: readonly CollisionBox[] = [
 
 const COLLISION_STEP = 0.1;
 
+export function distanceToCollisionBox(
+  position: WorldPosition,
+  box: CollisionBox
+): number {
+  const dx = position.x - box.x;
+  const dz = position.z - box.z;
+  const cos = Math.cos(box.rotation);
+  const sin = Math.sin(box.rotation);
+  const localX = dx * cos + dz * sin;
+  const localZ = -dx * sin + dz * cos;
+  const outsideX = Math.max(Math.abs(localX) - box.halfWidth, 0);
+  const outsideZ = Math.max(Math.abs(localZ) - box.halfDepth, 0);
+
+  return Math.hypot(outsideX, outsideZ);
+}
+
+export function isNearFarmPlot(
+  position: WorldPosition,
+  plot: CollisionBox = ACTIVE_FARM_PLOT,
+  maxDistance = FARM_INTERACT_DISTANCE
+): boolean {
+  return distanceToCollisionBox(position, plot) <= maxDistance;
+}
+
 function isBlocked(
   position: WorldPosition,
   radius: number,
   obstacles: readonly CollisionBox[]
 ): boolean {
-  return obstacles.some((obstacle) => {
-    const dx = position.x - obstacle.x;
-    const dz = position.z - obstacle.z;
-    const cos = Math.cos(obstacle.rotation);
-    const sin = Math.sin(obstacle.rotation);
-    const localX = dx * cos + dz * sin;
-    const localZ = -dx * sin + dz * cos;
-    const outsideX = Math.max(Math.abs(localX) - obstacle.halfWidth, 0);
-    const outsideZ = Math.max(Math.abs(localZ) - obstacle.halfDepth, 0);
-
-    return outsideX * outsideX + outsideZ * outsideZ < radius * radius;
-  });
+  return obstacles.some(
+    (obstacle) => distanceToCollisionBox(position, obstacle) < radius
+  );
 }
 
 export function moveWithinWorld(

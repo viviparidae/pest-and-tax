@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { MoveVector } from "../input/InputAdapter";
 import type { PlayerPosition } from "../../domain/entities/Player";
+import { CropGrowthStage } from "../../domain/entities/Crop";
+import { ACTIVE_FARM_PLOT_ID, FARM_PLOT_BOXES } from "../../domain/WorldCollision";
 import {
   createCrateSideTexture,
   createCrateTopTexture,
@@ -83,6 +85,9 @@ export class ThreeSceneRenderer {
   private camera: THREE.PerspectiveCamera;
   private resizeObserver: ResizeObserver;
   private playerGroup: THREE.Group;
+  private cropStageGroups: Partial<Record<CropGrowthStage, THREE.Group>> = {};
+  private activeCropStage: CropGrowthStage | null = null;
+  private harvestBobPhase = 0;
   private ownedTextures: THREE.Texture[] = [];
   private cameraOffset = new THREE.Vector3(0, 14.5, 18.0);
   private cameraTarget = new THREE.Vector3(0, 0.7, 0);
@@ -202,20 +207,18 @@ export class ThreeSceneRenderer {
       soilSideMat
     ];
     const plotGeo = new THREE.BoxGeometry(1.9, 0.14, 1.9);
-    const plotPositions = [
-      [-4.1, -1.7, 0.04],
-      [-6.35, -1.45, -0.03],
-      [-4.0, 0.65, -0.02],
-      [-6.25, 0.9, 0.05]
-    ];
-    plotPositions.forEach(([x, z, rot]) => {
+    FARM_PLOT_BOXES.forEach(({ id, x, z, rotation }) => {
       const plot = new THREE.Mesh(plotGeo, plotMaterials);
       plot.position.set(x, 0.07, z);
-      plot.rotation.y = rot;
+      plot.rotation.y = rotation;
       plot.castShadow = true;
       plot.receiveShadow = true;
       plot.add(createOutlineMesh(plotGeo, 1.035));
       this.scene.add(plot);
+
+      if (id === ACTIVE_FARM_PLOT_ID) {
+        this.setupActivePlotCrops(x, z, rotation, gradientMap);
+      }
     });
 
     // 樹脂製コンテナ3個（木箱は使わない・天面と側面を描き分け）
@@ -533,13 +536,206 @@ export class ThreeSceneRenderer {
     return group;
   }
 
+  private setupActivePlotCrops(
+    plotX: number,
+    plotZ: number,
+    plotRotation: number,
+    gradientMap: THREE.DataTexture
+  ): void {
+    const plotRoot = new THREE.Group();
+    plotRoot.position.set(plotX, 0.14, plotZ);
+    plotRoot.rotation.y = plotRotation;
+    this.scene.add(plotRoot);
+
+    const spots: Array<{ x: number; z: number; rot: number; scale: number }> = [
+      { x: -0.44, z: -0.38, rot: 0.35, scale: 1.0 },
+      { x: 0.4, z: -0.42, rot: -0.6, scale: 0.94 },
+      { x: -0.36, z: 0.42, rot: 1.15, scale: 0.97 },
+      { x: 0.44, z: 0.36, rot: -1.45, scale: 1.04 }
+    ];
+
+    const moundMat = new THREE.MeshToonMaterial({ color: 0x5c3f29, gradientMap });
+    const seedMat = new THREE.MeshToonMaterial({ color: 0xead8a4, gradientMap });
+    const sproutLeafMat = new THREE.MeshToonMaterial({ color: 0x7ac45b, gradientMap });
+    const growingLeafMat = new THREE.MeshToonMaterial({ color: 0x5ba84b, gradientMap });
+    const matureLeafMat = new THREE.MeshToonMaterial({ color: 0x4f9f44, gradientMap });
+    const turnipBulbMat = new THREE.MeshToonMaterial({ color: 0xf4f0e5, gradientMap });
+    const turnipCrownMat = new THREE.MeshToonMaterial({ color: 0xc996be, gradientMap });
+
+    // SEED: まいた直後の種と小さな土盛り
+    const seedGroup = new THREE.Group();
+    const moundGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    const seedGeo = new THREE.SphereGeometry(0.055, 8, 6);
+    spots.forEach(({ x, z, rot }) => {
+      const mound = new THREE.Mesh(moundGeo, moundMat);
+      mound.position.set(x, 0.015, z);
+      mound.scale.set(1.1, 0.35, 1.05);
+      mound.receiveShadow = true;
+      seedGroup.add(mound);
+
+      [
+        [-0.07, -0.04],
+        [0.06, -0.02],
+        [0.0, 0.07]
+      ].forEach(([sx, sz]) => {
+        const seed = new THREE.Mesh(seedGeo, seedMat);
+        seed.position.set(
+          x + sx * Math.cos(rot) - sz * Math.sin(rot),
+          0.07,
+          z + sx * Math.sin(rot) + sz * Math.cos(rot)
+        );
+        seed.scale.set(1.15, 0.7, 0.9);
+        seed.castShadow = true;
+        seed.add(createOutlineMesh(seedGeo, 1.18));
+        seedGroup.add(seed);
+      });
+    });
+    seedGroup.visible = false;
+    plotRoot.add(seedGroup);
+    this.cropStageGroups[CropGrowthStage.SEED] = seedGroup;
+
+    // SPROUT: 明るい双葉の芽
+    const sproutGroup = new THREE.Group();
+    const stemGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.16, 6);
+    const sproutLeafGeo = new THREE.SphereGeometry(0.095, 8, 6);
+    spots.forEach(({ x, z, rot, scale }) => {
+      const plant = new THREE.Group();
+      plant.position.set(x, 0, z);
+      plant.rotation.y = rot;
+      plant.scale.setScalar(scale);
+
+      const stem = new THREE.Mesh(stemGeo, sproutLeafMat);
+      stem.position.y = 0.08;
+      stem.castShadow = true;
+      plant.add(stem);
+
+      [-1, 1].forEach((dir) => {
+        const leaf = new THREE.Mesh(sproutLeafGeo, sproutLeafMat);
+        leaf.position.set(dir * 0.09, 0.18, 0);
+        leaf.rotation.z = dir * 0.3;
+        leaf.scale.set(1.3, 0.42, 0.78);
+        leaf.castShadow = true;
+        leaf.add(createOutlineMesh(sproutLeafGeo, 1.16));
+        plant.add(leaf);
+      });
+
+      sproutGroup.add(plant);
+    });
+    sproutGroup.visible = false;
+    plotRoot.add(sproutGroup);
+    this.cropStageGroups[CropGrowthStage.SPROUT] = sproutGroup;
+
+    // GROWING: 育ち途中の葉と少し覗くカブの頭
+    const growingGroup = new THREE.Group();
+    const midBulbGeo = new THREE.SphereGeometry(0.145, 12, 10);
+    const midLeafGeo = new THREE.SphereGeometry(0.13, 8, 6);
+    spots.forEach(({ x, z, rot, scale }) => {
+      const plant = new THREE.Group();
+      plant.position.set(x, 0, z);
+      plant.rotation.y = rot;
+      plant.scale.setScalar(scale);
+
+      const bulb = new THREE.Mesh(midBulbGeo, turnipBulbMat);
+      bulb.position.y = 0.04;
+      bulb.scale.set(1.06, 0.82, 1.06);
+      bulb.castShadow = true;
+      bulb.add(createOutlineMesh(midBulbGeo, 1.12));
+      plant.add(bulb);
+
+      [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].forEach((angle) => {
+        const leaf = new THREE.Mesh(midLeafGeo, growingLeafMat);
+        leaf.position.set(Math.cos(angle) * 0.11, 0.22, Math.sin(angle) * 0.11);
+        leaf.rotation.y = -angle;
+        leaf.rotation.z = 0.62;
+        leaf.scale.set(1.45, 0.36, 0.75);
+        leaf.castShadow = true;
+        leaf.add(createOutlineMesh(midLeafGeo, 1.14));
+        plant.add(leaf);
+      });
+
+      growingGroup.add(plant);
+    });
+    growingGroup.visible = false;
+    plotRoot.add(growingGroup);
+    this.cropStageGroups[CropGrowthStage.GROWING] = growingGroup;
+
+    // HARVESTABLE: ふっくら白いカブと元気な葉っぱ
+    const harvestGroup = new THREE.Group();
+    const matureBulbGeo = new THREE.SphereGeometry(0.22, 14, 12);
+    const collarGeo = new THREE.CylinderGeometry(0.11, 0.18, 0.075, 12);
+    const matureLeafGeo = new THREE.SphereGeometry(0.16, 9, 7);
+    spots.forEach(({ x, z, rot, scale }) => {
+      const plant = new THREE.Group();
+      plant.position.set(x, 0, z);
+      plant.rotation.y = rot;
+      plant.scale.setScalar(scale);
+
+      const bulb = new THREE.Mesh(matureBulbGeo, turnipBulbMat);
+      bulb.position.y = 0.12;
+      bulb.scale.set(1.1, 0.9, 1.1);
+      bulb.castShadow = true;
+      bulb.add(createOutlineMesh(matureBulbGeo, 1.1));
+      plant.add(bulb);
+
+      const collar = new THREE.Mesh(collarGeo, turnipCrownMat);
+      collar.position.y = 0.265;
+      collar.castShadow = true;
+      plant.add(collar);
+
+      [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].forEach((angle, idx) => {
+        const leaf = new THREE.Mesh(matureLeafGeo, matureLeafMat);
+        leaf.position.set(
+          Math.cos(angle) * 0.11,
+          0.37 + (idx % 2) * 0.025,
+          Math.sin(angle) * 0.11
+        );
+        leaf.rotation.y = -angle;
+        leaf.rotation.z = 0.78;
+        leaf.scale.set(1.65, 0.36, 0.72);
+        leaf.castShadow = true;
+        leaf.add(createOutlineMesh(matureLeafGeo, 1.12));
+        plant.add(leaf);
+      });
+
+      harvestGroup.add(plant);
+    });
+    harvestGroup.visible = false;
+    plotRoot.add(harvestGroup);
+    this.cropStageGroups[CropGrowthStage.HARVESTABLE] = harvestGroup;
+  }
+
   public update(
     deltaSeconds: number,
     move: MoveVector,
     isPaused: boolean,
-    playerPosition: PlayerPosition
+    playerPosition: PlayerPosition,
+    cropStage: CropGrowthStage | null = null
   ): void {
     if (this.disposed) return;
+
+    if (this.activeCropStage !== cropStage) {
+      this.activeCropStage = cropStage;
+      const stages: CropGrowthStage[] = [
+        CropGrowthStage.SEED,
+        CropGrowthStage.SPROUT,
+        CropGrowthStage.GROWING,
+        CropGrowthStage.HARVESTABLE
+      ];
+      stages.forEach((stage) => {
+        const group = this.cropStageGroups[stage];
+        if (group) {
+          group.visible = stage === cropStage;
+        }
+      });
+    }
+
+    const harvestGroup = this.cropStageGroups[CropGrowthStage.HARVESTABLE];
+    if (harvestGroup && harvestGroup.visible && !isPaused) {
+      this.harvestBobPhase += deltaSeconds * 4;
+      harvestGroup.position.y = Math.max(0, Math.sin(this.harvestBobPhase)) * 0.035;
+    } else if (harvestGroup) {
+      harvestGroup.position.y = 0;
+    }
 
     this.playerGroup.position.x = playerPosition.x;
     this.playerGroup.position.z = playerPosition.z;

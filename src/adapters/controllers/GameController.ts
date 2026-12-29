@@ -6,6 +6,11 @@ import { VillageTax } from "../../domain/entities/VillageTax";
 import { VillagerNpc } from "../../domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../domain/entities/ScavengeSpot";
 import { CropType } from "../../domain/entities/Crop";
+import {
+  ACTIVE_FARM_PLOT,
+  ACTIVE_FARM_PLOT_ID,
+  isNearFarmPlot
+} from "../../domain/WorldCollision";
 import { TickGameUseCase } from "../../usecases/TickGameUseCase";
 import { WindTimerUseCase } from "../../usecases/WindTimerUseCase";
 import { UpgradeDefenseUseCase } from "../../usecases/UpgradeDefenseUseCase";
@@ -96,6 +101,32 @@ export class GameController {
   public onHarvest(plotId: string): boolean {
     const res = this.farmingUseCase.harvest(plotId);
     return res.success;
+  }
+
+  public onMainAction(): boolean {
+    if (this.activeDialogue) {
+      this.onFinishDialogue();
+      return true;
+    }
+
+    if (this.timer.isPaused() || this.timer.isExpired()) {
+      return false;
+    }
+
+    if (!isNearFarmPlot(this.player.getPosition(), ACTIVE_FARM_PLOT)) {
+      return false;
+    }
+
+    const crop = this.field.getCrop(ACTIVE_FARM_PLOT_ID);
+    if (!crop) {
+      return this.onPlantAndWater(ACTIVE_FARM_PLOT_ID, CropType.BASIC_TURNIP);
+    }
+
+    if (crop.isHarvestable()) {
+      return this.onHarvest(ACTIVE_FARM_PLOT_ID);
+    }
+
+    return false;
   }
 
   public onShipAll(): number {

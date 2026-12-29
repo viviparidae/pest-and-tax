@@ -7,7 +7,7 @@ import { Player } from "../../src/domain/entities/Player";
 import { VillageTax } from "../../src/domain/entities/VillageTax";
 import { VillagerNpc } from "../../src/domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../src/domain/entities/ScavengeSpot";
-import { CropType } from "../../src/domain/entities/Crop";
+import { CropGrowthStage, CropType } from "../../src/domain/entities/Crop";
 
 describe("GameController Integration", () => {
   let controller: GameController;
@@ -82,5 +82,101 @@ describe("GameController Integration", () => {
     const scavenged = controller.onScavenge(spot);
     expect(scavenged).toBe(true);
     expect(player.getItemCount("scrap")).toBe(1);
+  });
+
+  it("畑1区画の近傍でだけメインボタンが有効になり、まく→育つ→収穫→またまけるが一巡する（所持金は増えない）", () => {
+    // 初期位置（畑から離れている）では無効
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    expect(field.getCropCount()).toBe(0);
+
+    // 対象畑（plot-1: x=-4, z=0.65）の右脇へ移動
+    controller.onMove({ x: -1, y: -0.5 }, 0.6);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "PLANT",
+      label: "まく",
+      disabled: false
+    });
+    expect(controller.getHUDViewModel().activePlot?.stage).toBeNull();
+
+    // 1. まく
+    expect(controller.onMainAction()).toBe(true);
+    expect(field.getCropCount()).toBe(1);
+    expect(controller.getHUDViewModel().activePlot?.stage).toBe(CropGrowthStage.SEED);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "育成中",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+
+    // 2. 育つ（芽 → 育成中）
+    controller.onTick(15);
+    expect(controller.getHUDViewModel().activePlot?.stage).toBe(CropGrowthStage.SPROUT);
+    expect(controller.getHUDViewModel().mainAction?.disabled).toBe(true);
+
+    controller.onTick(20); // 合計35秒
+    expect(controller.getHUDViewModel().activePlot?.stage).toBe(CropGrowthStage.GROWING);
+    expect(controller.getHUDViewModel().mainAction?.disabled).toBe(true);
+
+    // 畑から離れている間は、育っても収穫ボタンにならない
+    controller.onMove({ x: 1, y: 0.5 }, 0.6);
+    controller.onTick(25); // 合計60秒
+    expect(controller.getHUDViewModel().activePlot?.stage).toBe(CropGrowthStage.HARVESTABLE);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+
+    // 畑に戻ると「収穫する」が有効になる
+    controller.onMove({ x: -1, y: -0.5 }, 0.6);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "HARVEST",
+      label: "収穫する",
+      disabled: false
+    });
+
+    // 一時停止中は無効
+    controller.onTogglePause();
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    controller.onTogglePause();
+
+    // 3. 収穫する（所持金は増えない・出荷されない）
+    expect(controller.onMainAction()).toBe(true);
+    expect(player.getItemCount("turnip")).toBe(1);
+    expect(player.getGold()).toBe(100);
+    expect(field.getCropCount()).toBe(0);
+    expect(controller.getHUDViewModel().activePlot?.stage).toBeNull();
+
+    // 4. またまける
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "PLANT",
+      label: "まく",
+      disabled: false
+    });
+    expect(controller.onMainAction()).toBe(true);
+    expect(field.getCropCount()).toBe(1);
+    expect(controller.getHUDViewModel().activePlot?.stage).toBe(CropGrowthStage.SEED);
+
+    // タイマー切れ後は無効になる
+    controller.onTick(30);
+    expect(controller.getHUDViewModel().isExpired).toBe(true);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
   });
 });

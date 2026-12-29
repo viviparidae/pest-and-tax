@@ -30,11 +30,8 @@ export function App({ controller }: AppProps) {
   }, [controller]);
 
   const handleMainAction = useCallback(() => {
-    const current = controller.getHUDViewModel();
-    if (current.activeDialogue) {
-      controller.onFinishDialogue();
-      setHud(controller.getHUDViewModel());
-    }
+    controller.onMainAction();
+    setHud(controller.getHUDViewModel());
   }, [controller]);
 
   useEffect(() => {
@@ -58,14 +55,24 @@ export function App({ controller }: AppProps) {
       lastTime = now;
 
       controller.onTick(dtSeconds);
-      const latestHud = controller.getHUDViewModel();
-      const isStopped = latestHud.isPaused || Boolean(latestHud.activeDialogue);
+      const preHud = controller.getHUDViewModel();
+      const isStopped = preHud.isPaused || Boolean(preHud.activeDialogue);
 
       const move = input.getMoveVector();
       if (!isStopped) {
         controller.onMove(move, dtSeconds);
       }
-      renderer.update(dtSeconds, move, isStopped, controller.getPlayerPosition());
+      const latestHud =
+        !isStopped && (move.x !== 0 || move.y !== 0)
+          ? controller.getHUDViewModel()
+          : preHud;
+      renderer.update(
+        dtSeconds,
+        move,
+        isStopped,
+        controller.getPlayerPosition(),
+        latestHud.activePlot?.stage ?? null
+      );
 
       hudAccumulator += dtSeconds;
       if (hudAccumulator >= 0.1) {
@@ -89,8 +96,8 @@ export function App({ controller }: AppProps) {
   const gaugeTone =
     hud.gaugePercent > 30 ? "ok" : hud.gaugePercent > 10 ? "warn" : "danger";
   const areaLabel = hud.currentArea === "OPPOSITE_BANK" ? "対岸" : "農園・村";
-  const mainActionLabel = hud.activeDialogue ? "とじる" : "たいき";
-  const mainActionDisabled = !hud.activeDialogue;
+  const mainActionLabel = hud.mainAction?.label ?? (hud.activeDialogue ? "とじる" : "たいき");
+  const mainActionDisabled = hud.mainAction?.disabled ?? !hud.activeDialogue;
 
   return (
     <div className="game-shell">

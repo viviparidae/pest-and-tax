@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Player } from "../../../src/domain/entities/Player";
+import { ACTIVE_FARM_PLOT, isNearFarmPlot } from "../../../src/domain/WorldCollision";
 
 describe("Player (Domain Entity)", () => {
   it("初期所持金とインベントリが正しく設定される", () => {
@@ -59,6 +60,14 @@ describe("Player (Domain Entity)", () => {
       player.move({ x: 1, y: -1 }, 1);
 
       expect(player.getPosition()).toEqual({ x: 10, z: -10 });
+    });
+
+    it("対象畑区画のそばだけで近傍判定が有効になる", () => {
+      expect(isNearFarmPlot({ x: 0, z: 2.2 }, ACTIVE_FARM_PLOT)).toBe(false);
+      expect(isNearFarmPlot({ x: -2.7, z: 0.65 }, ACTIVE_FARM_PLOT)).toBe(true);
+      expect(isNearFarmPlot({ x: -4.0, z: 1.95 }, ACTIVE_FARM_PLOT)).toBe(true);
+      expect(isNearFarmPlot({ x: -2.8, z: -1.7 }, ACTIVE_FARM_PLOT)).toBe(false);
+      expect(isNearFarmPlot({ x: 3.4, z: -0.5 }, ACTIVE_FARM_PLOT)).toBe(false);
     });
   });
 

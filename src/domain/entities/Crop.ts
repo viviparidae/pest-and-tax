@@ -3,6 +3,14 @@ export enum CropType {
   PREMIUM_PUMPKIN = "PREMIUM_PUMPKIN"
 }
 
+export enum CropGrowthStage {
+  SEED = "SEED",
+  SPROUT = "SPROUT",
+  GROWING = "GROWING",
+  HARVESTABLE = "HARVESTABLE",
+  WITHERED = "WITHERED"
+}
+
 export interface CropConfig {
   growthTimeSeconds: number;
   sellPrice: number;
@@ -67,6 +75,34 @@ export class Crop {
       return false;
     }
     return this.currentGrowthSeconds >= CROP_CONFIGS[this.type].growthTimeSeconds;
+  }
+
+  public getGrowthProgress(): number {
+    if (this.withered) {
+      return 0;
+    }
+    const target = CROP_CONFIGS[this.type].growthTimeSeconds;
+    if (target <= 0) {
+      return 1;
+    }
+    return Math.max(0, Math.min(1, this.currentGrowthSeconds / target));
+  }
+
+  public getGrowthStage(): CropGrowthStage {
+    if (this.withered) {
+      return CropGrowthStage.WITHERED;
+    }
+    const progress = this.getGrowthProgress();
+    if (progress >= 1) {
+      return CropGrowthStage.HARVESTABLE;
+    }
+    if (progress >= 0.55) {
+      return CropGrowthStage.GROWING;
+    }
+    if (progress >= 0.2) {
+      return CropGrowthStage.SPROUT;
+    }
+    return CropGrowthStage.SEED;
   }
 
   public wither(): void {

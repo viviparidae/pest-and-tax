@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { Crop, CropType, CROP_CONFIGS } from "../../../src/domain/entities/Crop";
+import {
+  Crop,
+  CropGrowthStage,
+  CropType,
+  CROP_CONFIGS
+} from "../../../src/domain/entities/Crop";
 
 describe("Crop (Domain Entity)", () => {
   it("基本作物の設定（成長時間60秒、売却額20G）が正しく初期化される", () => {
@@ -54,6 +59,41 @@ describe("Crop (Domain Entity)", () => {
     // 枯れた後はgrowしても収穫可能に戻らない
     crop.grow(10);
     expect(crop.isHarvestable()).toBe(false);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.WITHERED);
+    expect(crop.getGrowthProgress()).toBe(0);
+  });
+
+  it("成長進行に応じて段階（SEED → SPROUT → GROWING → HARVESTABLE）が遷移する", () => {
+    const crop = new Crop("crop-1", CropType.BASIC_TURNIP);
+    crop.water();
+
+    expect(crop.getGrowthProgress()).toBe(0);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.SEED);
+
+    crop.grow(11.9);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.SEED);
+
+    crop.grow(0.1); // 12s (0.2)
+    expect(crop.getGrowthProgress()).toBeCloseTo(0.2);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.SPROUT);
+
+    crop.grow(20.9); // 32.9s
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.SPROUT);
+
+    crop.grow(0.1); // 33s (0.55)
+    expect(crop.getGrowthProgress()).toBeCloseTo(0.55);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.GROWING);
+
+    crop.grow(26.9); // 59.9s
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.GROWING);
+
+    crop.grow(0.1); // 60s (1.0)
+    expect(crop.getGrowthProgress()).toBe(1);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.HARVESTABLE);
+
+    crop.grow(30); // 上限1.0でクランプ
+    expect(crop.getGrowthProgress()).toBe(1);
+    expect(crop.getGrowthStage()).toBe(CropGrowthStage.HARVESTABLE);
   });
 });
 
