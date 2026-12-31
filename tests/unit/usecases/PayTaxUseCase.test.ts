@@ -46,5 +46,28 @@ describe("PayTaxUseCase (Usecase Unit)", () => {
     expect(result.bridgeOpened).toBe(true);
     expect(tax.isBridgeOpened()).toBe(true);
   });
+
+  it("納税額が目標の残額を超える場合は残額だけ納める", () => {
+    tax.contribute(420);
+    player.addGold(300);
+
+    const result = useCase.execute(player.getGold());
+
+    expect(result.success).toBe(true);
+    expect(result.contributedAmount).toBe(80);
+    expect(player.getGold()).toBe(520);
+    expect(tax.getAccumulatedAmount()).toBe(500);
+    expect(result.bridgeOpened).toBe(true);
+  });
+
+  it("所持金が0のときは納税できず累計額を変えない", () => {
+    player.spendGold(player.getGold());
+
+    const result = useCase.execute(1);
+
+    expect(result.success).toBe(false);
+    expect(tax.getAccumulatedAmount()).toBe(0);
+    expect(player.getGold()).toBe(0);
+  });
 });
 

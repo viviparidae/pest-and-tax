@@ -8,7 +8,8 @@ import { ScavengeSpot } from "../../domain/entities/ScavengeSpot";
 import { CropType } from "../../domain/entities/Crop";
 import { PestRaid, type PestSnapshot } from "../../domain/entities/PestRaid";
 import {
-  ACTIVE_FARM_PLOT_ID,
+  RIVER_CENTER,
+  resolveNearestFarmPlot,
   resolveNearestInteractable
 } from "../../domain/WorldCollision";
 import { TickGameUseCase } from "../../usecases/TickGameUseCase";
@@ -34,7 +35,7 @@ const WIND_FEEDBACK_MESSAGE = "ぜんまいを巻いた";
 const REPEL_FEEDBACK_MESSAGE = "害虫を追い返した";
 
 interface ActiveFeedback {
-  kind: "shipping" | "wind" | "pest";
+  kind: "shipping" | "wind" | "pest" | "tax";
   message: string;
   remainingSeconds: number;
 }
@@ -121,7 +122,13 @@ export class GameController {
   }
 
   public onMove(vector: PlayerMovement, deltaTimeSeconds: number): void {
-    this.player.move(vector, deltaTimeSeconds);
+    this.player.move(vector, deltaTimeSeconds, this.tax.isBridgeOpened());
+    if (
+      this.player.getPosition().z < RIVER_CENTER.z &&
+      this.exploreUseCase.getCurrentArea() !== "OPPOSITE_BANK"
+    ) {
+      this.onCrossBridge();
+    }
   }
 
   public getPlayerPosition(): PlayerPosition {
@@ -185,13 +192,15 @@ export class GameController {
     }
 
     if (target === "FARM_PLOT") {
-      const crop = this.field.getCrop(ACTIVE_FARM_PLOT_ID);
+      const plot = resolveNearestFarmPlot(this.player.getPosition());
+      if (!plot) return false;
+      const crop = this.field.getCrop(plot.id);
       if (!crop) {
-        return this.onPlantAndWater(ACTIVE_FARM_PLOT_ID, CropType.BASIC_TURNIP);
+        return this.onPlantAndWater(plot.id, CropType.BASIC_TURNIP);
       }
 
       if (crop.isHarvestable()) {
-        return this.onHarvest(ACTIVE_FARM_PLOT_ID);
+        return this.onHarvest(plot.id);
       }
 
       return false;
@@ -199,6 +208,10 @@ export class GameController {
 
     if (target === "SHIPPING_CRATE") {
       return this.onShipAll() > 0;
+    }
+
+    if (target === "TAX_BOX") {
+      return this.onPayTax(this.player.getGold());
     }
 
     return false;
@@ -223,6 +236,14 @@ export class GameController {
 
   public onPayTax(amount: number): boolean {
     const res = this.payTaxUseCase.execute(amount);
+    if (res.success) {
+      const contribution = `${res.contributedAmount}G納税した（累計${res.currentAccumulated}/${this.tax.getTargetAmount()}G）`;
+      this.activeFeedback = {
+        kind: "tax",
+        message: `${contribution}${res.bridgeOpened ? "橋が直った！" : ""}`,
+        remainingSeconds: FEEDBACK_MESSAGE_SECONDS
+      };
+    }
     return res.success;
   }
 

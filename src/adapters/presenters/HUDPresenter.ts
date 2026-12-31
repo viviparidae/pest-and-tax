@@ -7,6 +7,8 @@ import { CropGrowthStage, CropType } from "../../domain/entities/Crop";
 import type { PestRaidStatus } from "../../domain/entities/PestRaid";
 import {
   ACTIVE_FARM_PLOT_ID,
+  FARM_PLOT_BOXES,
+  resolveNearestFarmPlot,
   resolveNearestInteractable
 } from "../../domain/WorldCollision";
 
@@ -15,6 +17,7 @@ export type MainActionType =
   | "PLANT"
   | "HARVEST"
   | "SHIP"
+  | "TAX"
   | "WIND"
   | "CLOSE_DIALOGUE";
 
@@ -47,6 +50,7 @@ export interface HUDViewModel {
   activeDialogue?: { name: string; message: string; quest: string } | null;
   mainAction?: MainActionViewModel;
   activePlot?: PlotVisualState;
+  plots?: PlotVisualState[];
   shippingMessage?: string | null;
   feedbackMessage?: string | null;
   pestRaid?: PestRaidStatus;
@@ -57,7 +61,8 @@ export class HUDPresenter {
     timer: SafetyTimer,
     player: Player,
     field: CropField,
-    activeDialogue: { name: string; message: string; quest: string } | null
+    activeDialogue: { name: string; message: string; quest: string } | null,
+    tax?: VillageTax
   ): MainActionViewModel {
     if (activeDialogue) {
       return { type: "CLOSE_DIALOGUE", label: "とじる", disabled: false };
@@ -76,7 +81,9 @@ export class HUDPresenter {
     }
 
     if (target === "FARM_PLOT") {
-      const crop = field.getCrop(ACTIVE_FARM_PLOT_ID);
+      const plot = resolveNearestFarmPlot(player.getPosition());
+      if (!plot) return { type: "NONE", label: "たいき", disabled: true };
+      const crop = field.getCrop(plot.id);
       if (!crop) {
         return { type: "PLANT", label: "まく", disabled: false };
       }
@@ -92,6 +99,14 @@ export class HUDPresenter {
       const hasShippableCrop =
         player.getItemCount("turnip") + player.getItemCount("pumpkin") > 0;
       return { type: "SHIP", label: "出荷する", disabled: !hasShippableCrop };
+    }
+
+    if (target === "TAX_BOX") {
+      const canPay =
+        player.getGold() > 0 &&
+        tax !== undefined &&
+        tax.getAccumulatedAmount() < tax.getTargetAmount();
+      return { type: "TAX", label: "納税する", disabled: !canPay };
     }
 
     if (target === "DEFENSE_FACILITY") {
@@ -121,7 +136,19 @@ export class HUDPresenter {
     const remaining = timer.getRemainingSeconds();
     const gaugePercent = max > 0 ? Math.round((remaining / max) * 100) : 0;
     const activeDialogue = extra?.activeDialogue ?? null;
-    const activeCrop = field.getCrop(ACTIVE_FARM_PLOT_ID);
+    const nearestPlot = resolveNearestFarmPlot(player.getPosition());
+    const activePlotId = nearestPlot?.id ?? ACTIVE_FARM_PLOT_ID;
+    const plotStates = FARM_PLOT_BOXES.map((plot) => {
+      const crop = field.getCrop(plot.id);
+      return {
+        plotId: plot.id,
+        stage: crop ? crop.getGrowthStage() : null,
+        progress: crop ? crop.getGrowthProgress() : 0,
+        cropType: crop ? crop.getType() : null
+      };
+    });
+    const activePlot =
+      plotStates.find((plot) => plot.plotId === activePlotId) ?? plotStates[0];
 
     return {
       timerDisplay: timer.getRemainingDisplay(),
@@ -137,13 +164,9 @@ export class HUDPresenter {
       currentArea: extra?.currentArea ?? "FARM_VILLAGE",
       mvpCleared: extra?.mvpCleared ?? false,
       activeDialogue,
-      mainAction: HUDPresenter.resolveMainAction(timer, player, field, activeDialogue),
-      activePlot: {
-        plotId: ACTIVE_FARM_PLOT_ID,
-        stage: activeCrop ? activeCrop.getGrowthStage() : null,
-        progress: activeCrop ? activeCrop.getGrowthProgress() : 0,
-        cropType: activeCrop ? activeCrop.getType() : null
-      },
+      mainAction: HUDPresenter.resolveMainAction(timer, player, field, activeDialogue, tax),
+      activePlot,
+      plots: plotStates,
       shippingMessage: extra?.shippingMessage ?? null,
       feedbackMessage: extra?.feedbackMessage ?? extra?.shippingMessage ?? null,
       pestRaid: extra?.pestRaid

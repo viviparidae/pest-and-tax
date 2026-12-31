@@ -27,8 +27,19 @@ export class Player {
     return { ...this.position };
   }
 
-  public move(vector: PlayerMovement, deltaSeconds: number): void {
-    this.position = moveWithinWorld(this.position, vector, deltaSeconds);
+  public move(
+    vector: PlayerMovement,
+    deltaSeconds: number,
+    bridgeOpened = false
+  ): void {
+    this.position = moveWithinWorld(
+      this.position,
+      vector,
+      deltaSeconds,
+      undefined,
+      undefined,
+      bridgeOpened
+    );
   }
 
   public getGold(): number {

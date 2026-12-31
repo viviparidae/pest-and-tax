@@ -71,9 +71,10 @@ export function App({ controller }: AppProps) {
         move,
         isStopped,
         controller.getPlayerPosition(),
-        latestHud.activePlot?.stage ?? null,
+        latestHud.plots ?? [],
         latestHud.isExpired,
-        controller.getPestSnapshots()
+        controller.getPestSnapshots(),
+        Boolean(latestHud.isBridgeOpened)
       );
 
       hudAccumulator += dtSeconds;

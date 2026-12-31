@@ -10,6 +10,7 @@ export interface PayTaxResult {
   success: boolean;
   currentAccumulated: number;
   bridgeOpened: boolean;
+  contributedAmount: number;
   reason?: string;
 }
 
@@ -28,25 +29,41 @@ export class PayTaxUseCase {
         success: false,
         currentAccumulated: this.tax.getAccumulatedAmount(),
         bridgeOpened: this.tax.isBridgeOpened(),
+        contributedAmount: 0,
         reason: "Tax amount must be positive"
       };
     }
 
-    if (!this.player.spendGold(amount)) {
+    const remainingAmount =
+      this.tax.getTargetAmount() - this.tax.getAccumulatedAmount();
+    if (remainingAmount <= 0) {
       return {
         success: false,
         currentAccumulated: this.tax.getAccumulatedAmount(),
         bridgeOpened: this.tax.isBridgeOpened(),
+        contributedAmount: 0,
+        reason: "Tax target already reached"
+      };
+    }
+
+    const contributedAmount = Math.min(amount, remainingAmount);
+    if (!this.player.spendGold(contributedAmount)) {
+      return {
+        success: false,
+        currentAccumulated: this.tax.getAccumulatedAmount(),
+        bridgeOpened: this.tax.isBridgeOpened(),
+        contributedAmount: 0,
         reason: "Insufficient gold"
       };
     }
 
-    this.tax.contribute(amount);
+    this.tax.contribute(contributedAmount);
 
     return {
       success: true,
       currentAccumulated: this.tax.getAccumulatedAmount(),
-      bridgeOpened: this.tax.isBridgeOpened()
+      bridgeOpened: this.tax.isBridgeOpened(),
+      contributedAmount
     };
   }
 }

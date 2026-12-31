@@ -9,10 +9,12 @@ import {
   type PestSnapshot
 } from "../../domain/entities/PestRaid";
 import {
-  ACTIVE_FARM_PLOT_ID,
+  BROKEN_BRIDGE_BOX,
   DEFENSE_FACILITY_BOX,
   FARM_PLOT_BOXES,
+  RIVER_CENTER,
   SHIPPING_CRATE_BOXES,
+  TAX_BOX,
   type CollisionBox
 } from "../../domain/WorldCollision";
 import {
@@ -30,6 +32,11 @@ import {
 } from "./textures";
 
 const OUTLINE_COLOR = 0x262936;
+
+interface CropPlotVisual {
+  plotId: string;
+  stage: CropGrowthStage | null;
+}
 
 function createOutlineMesh(
   geometry: THREE.BufferGeometry,
@@ -100,9 +107,14 @@ export class ThreeSceneRenderer {
   private defenseKeyGroup: THREE.Group | null = null;
   private defenseRingMaterial: THREE.MeshBasicMaterial | null = null;
   private pestGroups: Map<string, THREE.Group> = new Map();
-  private cropStageGroups: Partial<Record<CropGrowthStage, THREE.Group>> = {};
-  private activeCropStage: CropGrowthStage | null = null;
-  private harvestBobPhase = 0;
+  private cropStageGroups = new Map<
+    string,
+    Partial<Record<CropGrowthStage, THREE.Group>>
+  >();
+  private activeCropStages = new Map<string, CropGrowthStage | null>();
+  private harvestBobPhases = new Map<string, number>();
+  private bridgeRepairGroup: THREE.Group | null = null;
+  private bridgeOpened = false;
   private ownedTextures: THREE.Texture[] = [];
   private cameraOffset = new THREE.Vector3(0, 14.5, 18.0);
   private cameraTarget = new THREE.Vector3(0, 0.7, 0);
@@ -204,6 +216,8 @@ export class ThreeSceneRenderer {
     sea.position.set(0, -0.32, -34);
     this.scene.add(sea);
 
+    this.setupRiverAndBridge(gradientMap);
+
     // 畑4区画（うねの入った土盛り）
     const soilTex = this.trackTexture(createSoilTexture());
     const soilSideMat = new THREE.MeshToonMaterial({
@@ -232,9 +246,7 @@ export class ThreeSceneRenderer {
       plot.add(createOutlineMesh(plotGeo, 1.035));
       this.scene.add(plot);
 
-      if (id === ACTIVE_FARM_PLOT_ID) {
-        this.setupActivePlotCrops(x, z, rotation, gradientMap);
-      }
+      this.setupPlotCrops(id, x, z, rotation, gradientMap);
     });
 
     // 樹脂製コンテナ3個（木箱は使わない・天面と側面を描き分け）
@@ -269,6 +281,8 @@ export class ThreeSceneRenderer {
       crate.add(createOutlineMesh(crateGeo, 1.05));
       this.scene.add(crate);
     });
+
+    this.setupTaxBox(TAX_BOX, gradientMap);
 
     // 防衛設備（シンプルなぜんまい塔・落ち着いた配色）
     this.setupDefenseFacility(DEFENSE_FACILITY_BOX, gradientMap);
@@ -534,12 +548,14 @@ export class ThreeSceneRenderer {
     return group;
   }
 
-  private setupActivePlotCrops(
+  private setupPlotCrops(
+    plotId: string,
     plotX: number,
     plotZ: number,
     plotRotation: number,
     gradientMap: THREE.DataTexture
   ): void {
+    const cropStageGroups: Partial<Record<CropGrowthStage, THREE.Group>> = {};
     const plotRoot = new THREE.Group();
     plotRoot.position.set(plotX, 0.14, plotZ);
     plotRoot.rotation.y = plotRotation;
@@ -590,7 +606,7 @@ export class ThreeSceneRenderer {
     });
     seedGroup.visible = false;
     plotRoot.add(seedGroup);
-    this.cropStageGroups[CropGrowthStage.SEED] = seedGroup;
+    cropStageGroups[CropGrowthStage.SEED] = seedGroup;
 
     // SPROUT: 明るい双葉の芽
     const sproutGroup = new THREE.Group();
@@ -621,7 +637,7 @@ export class ThreeSceneRenderer {
     });
     sproutGroup.visible = false;
     plotRoot.add(sproutGroup);
-    this.cropStageGroups[CropGrowthStage.SPROUT] = sproutGroup;
+    cropStageGroups[CropGrowthStage.SPROUT] = sproutGroup;
 
     // GROWING: 育ち途中の葉と少し覗くカブの頭
     const growingGroup = new THREE.Group();
@@ -655,7 +671,7 @@ export class ThreeSceneRenderer {
     });
     growingGroup.visible = false;
     plotRoot.add(growingGroup);
-    this.cropStageGroups[CropGrowthStage.GROWING] = growingGroup;
+    cropStageGroups[CropGrowthStage.GROWING] = growingGroup;
 
     // HARVESTABLE: ふっくら白いカブと元気な葉っぱ
     const harvestGroup = new THREE.Group();
@@ -699,7 +715,98 @@ export class ThreeSceneRenderer {
     });
     harvestGroup.visible = false;
     plotRoot.add(harvestGroup);
-    this.cropStageGroups[CropGrowthStage.HARVESTABLE] = harvestGroup;
+    cropStageGroups[CropGrowthStage.HARVESTABLE] = harvestGroup;
+    this.cropStageGroups.set(plotId, cropStageGroups);
+    this.activeCropStages.set(plotId, null);
+    this.harvestBobPhases.set(plotId, 0);
+  }
+
+  private setupTaxBox(box: CollisionBox, gradientMap: THREE.DataTexture): void {
+    const group = new THREE.Group();
+    group.position.set(box.x, 0, box.z);
+    group.rotation.y = box.rotation;
+
+    const woodMat = new THREE.MeshToonMaterial({
+      color: 0x837867,
+      gradientMap
+    });
+    const bodyGeo = new THREE.BoxGeometry(0.84, 0.68, 0.72);
+    const body = new THREE.Mesh(bodyGeo, woodMat);
+    body.position.y = 0.34;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.add(createOutlineMesh(bodyGeo, 1.05));
+    group.add(body);
+
+    const lidGeo = new THREE.BoxGeometry(0.9, 0.1, 0.78);
+    const lid = new THREE.Mesh(lidGeo, woodMat);
+    lid.position.y = 0.73;
+    lid.castShadow = true;
+    lid.add(createOutlineMesh(lidGeo, 1.04));
+    group.add(lid);
+
+    const slot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.025, 0.025),
+      new THREE.MeshBasicMaterial({ color: 0x302e2a })
+    );
+    slot.position.set(0, 0.57, 0.37);
+    group.add(slot);
+    this.scene.add(group);
+  }
+
+  private setupRiverAndBridge(gradientMap: THREE.DataTexture): void {
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 2.2),
+      new THREE.MeshToonMaterial({ color: 0x7eb4c3, gradientMap })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(RIVER_CENTER.x, 0.025, RIVER_CENTER.z);
+    this.scene.add(water);
+
+    const oppositeBank = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 4),
+      new THREE.MeshToonMaterial({
+        color: 0x9ab184,
+        map: this.trackTexture(createGrassTexture()),
+        gradientMap
+      })
+    );
+    oppositeBank.rotation.x = -Math.PI / 2;
+    oppositeBank.position.set(RIVER_CENTER.x, 0.015, -14);
+    this.scene.add(oppositeBank);
+
+    const bridge = new THREE.Group();
+    bridge.position.set(BROKEN_BRIDGE_BOX.x, 0, BROKEN_BRIDGE_BOX.z);
+    const supportGeo = new THREE.BoxGeometry(0.22, 0.38, 4.1);
+    const woodMat = new THREE.MeshToonMaterial({
+      color: 0x75624f,
+      gradientMap
+    });
+    [-1.05, 1.05].forEach((x) => {
+      const support = new THREE.Mesh(supportGeo, woodMat);
+      support.position.set(x, 0.1, 0);
+      support.castShadow = true;
+      bridge.add(support);
+    });
+
+    const plankGeo = new THREE.BoxGeometry(2.45, 0.14, 0.48);
+    const plankMat = new THREE.MeshToonMaterial({
+      color: 0x9a8062,
+      gradientMap
+    });
+    const plankOffsets = [-1.7, -1, -0.3, 0.4, 1.1, 1.8];
+    const repairedPlanks = new THREE.Group();
+    plankOffsets.forEach((z, index) => {
+      const plank = new THREE.Mesh(plankGeo, plankMat);
+      plank.position.set(0, 0.35, z);
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      (index === 1 || index === 4 ? repairedPlanks : bridge).add(plank);
+    });
+    repairedPlanks.visible = false;
+    bridge.add(repairedPlanks);
+    this.bridgeRepairGroup = repairedPlanks;
+    this.scene.add(bridge);
   }
 
   private setupDefenseFacility(
@@ -885,9 +992,10 @@ export class ThreeSceneRenderer {
     move: MoveVector,
     isPaused: boolean,
     playerPosition: PlayerPosition,
-    cropStage: CropGrowthStage | null = null,
+    cropPlots: readonly CropPlotVisual[] = [],
     isTimerExpired = false,
-    pests: readonly PestSnapshot[] = []
+    pests: readonly PestSnapshot[] = [],
+    isBridgeOpened = false
   ): void {
     if (this.disposed) return;
 
@@ -900,28 +1008,40 @@ export class ThreeSceneRenderer {
       this.defenseRingMaterial.opacity = isTimerExpired ? 0.22 : 0.36;
     }
 
-    if (this.activeCropStage !== cropStage) {
-      this.activeCropStage = cropStage;
-      const stages: CropGrowthStage[] = [
-        CropGrowthStage.SEED,
-        CropGrowthStage.SPROUT,
-        CropGrowthStage.GROWING,
-        CropGrowthStage.HARVESTABLE
-      ];
-      stages.forEach((stage) => {
-        const group = this.cropStageGroups[stage];
-        if (group) {
-          group.visible = stage === cropStage;
-        }
-      });
+    if (this.bridgeOpened !== isBridgeOpened) {
+      this.bridgeOpened = isBridgeOpened;
+      if (this.bridgeRepairGroup) {
+        this.bridgeRepairGroup.visible = isBridgeOpened;
+      }
     }
 
-    const harvestGroup = this.cropStageGroups[CropGrowthStage.HARVESTABLE];
-    if (harvestGroup && harvestGroup.visible && !isPaused) {
-      this.harvestBobPhase += deltaSeconds * 4;
-      harvestGroup.position.y = Math.max(0, Math.sin(this.harvestBobPhase)) * 0.035;
-    } else if (harvestGroup) {
-      harvestGroup.position.y = 0;
+    const cropStages = new Map(cropPlots.map(({ plotId, stage }) => [plotId, stage]));
+    for (const [plotId, groups] of this.cropStageGroups) {
+      const cropStage = cropStages.get(plotId) ?? null;
+      if (this.activeCropStages.get(plotId) !== cropStage) {
+        this.activeCropStages.set(plotId, cropStage);
+        const stages: CropGrowthStage[] = [
+          CropGrowthStage.SEED,
+          CropGrowthStage.SPROUT,
+          CropGrowthStage.GROWING,
+          CropGrowthStage.HARVESTABLE
+        ];
+        stages.forEach((stage) => {
+          const group = groups[stage];
+          if (group) {
+            group.visible = stage === cropStage;
+          }
+        });
+      }
+
+      const harvestGroup = groups[CropGrowthStage.HARVESTABLE];
+      if (harvestGroup && harvestGroup.visible && !isPaused) {
+        const phase = (this.harvestBobPhases.get(plotId) ?? 0) + deltaSeconds * 4;
+        this.harvestBobPhases.set(plotId, phase);
+        harvestGroup.position.y = Math.max(0, Math.sin(phase)) * 0.035;
+      } else if (harvestGroup) {
+        harvestGroup.position.y = 0;
+      }
     }
 
     this.playerGroup.position.x = playerPosition.x;

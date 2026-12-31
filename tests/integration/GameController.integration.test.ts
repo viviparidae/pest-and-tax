@@ -8,6 +8,7 @@ import { VillageTax } from "../../src/domain/entities/VillageTax";
 import { VillagerNpc } from "../../src/domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../src/domain/entities/ScavengeSpot";
 import { CropGrowthStage, CropType } from "../../src/domain/entities/Crop";
+import { FARM_PLOT_BOXES } from "../../src/domain/WorldCollision";
 import {
   PEST_COUNT,
   PEST_GRACE_SECONDS,
@@ -87,6 +88,105 @@ describe("GameController Integration", () => {
     const scavenged = controller.onScavenge(spot);
     expect(scavenged).toBe(true);
     expect(player.getItemCount("scrap")).toBe(1);
+  });
+
+  it("納税箱で所持金を分納し、目標額を超えずに橋を開通できる", () => {
+    const tax = new VillageTax({ targetAmount: 500, accumulatedAmount: 200 });
+    const player = new Player({
+      initialGold: 120,
+      initialPosition: { x: 2.2, z: -6.8 }
+    });
+    const controller = new GameController({
+      timer: new SafetyTimer({ maxSeconds: 90 }),
+      field: new CropField(),
+      defense: new DefenseFacility({ level: 1, maxTimerSeconds: 90 }),
+      player,
+      tax
+    });
+
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "TAX",
+      label: "納税する",
+      disabled: false
+    });
+    expect(controller.onMainAction()).toBe(true);
+    expect(player.getGold()).toBe(0);
+    expect(tax.getAccumulatedAmount()).toBe(320);
+    expect(controller.getHUDViewModel().feedbackMessage).toBe(
+      "120G納税した（累計320/500G）"
+    );
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "TAX",
+      label: "納税する",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+
+    player.addGold(500);
+    expect(controller.onMainAction()).toBe(true);
+    expect(player.getGold()).toBe(320);
+    expect(tax.getAccumulatedAmount()).toBe(500);
+    expect(tax.isBridgeOpened()).toBe(true);
+    expect(controller.getHUDViewModel().feedbackMessage).toBe(
+      "180G納税した（累計500/500G）橋が直った！"
+    );
+  });
+
+  it("修復前は橋を渡れず、500G納税後は歩いて対岸へ渡れる", () => {
+    const tax = new VillageTax({ targetAmount: 500, accumulatedAmount: 0 });
+    const player = new Player({
+      initialGold: 500,
+      initialPosition: { x: -0.2, z: -7 }
+    });
+    const controller = new GameController({
+      timer: new SafetyTimer({ maxSeconds: 90 }),
+      field: new CropField(),
+      defense: new DefenseFacility({ level: 1, maxTimerSeconds: 90 }),
+      player,
+      tax
+    });
+
+    controller.onMove({ x: 0, y: -1 }, 2);
+    expect(player.getPosition().z).toBeGreaterThan(-9.2);
+
+    expect(controller.onPayTax(500)).toBe(true);
+    controller.onMove({ x: 0, y: -1 }, 2);
+    expect(player.getPosition().z).toBeLessThan(-13);
+    expect(controller.getHUDViewModel().currentArea).toBe("OPPOSITE_BANK");
+  });
+
+  it("近づいた畑ごとにメインボタンが切り替わり、4区画すべてで作物を収穫できる", () => {
+    for (const plot of FARM_PLOT_BOXES) {
+      const field = new CropField();
+      const approachOffset = plot.id === "plot-2" || plot.id === "plot-3" ? -1.2 : 1.2;
+      const player = new Player({
+        initialGold: 100,
+        initialPosition: { x: plot.x, z: plot.z + approachOffset }
+      });
+      const controller = new GameController({
+        timer: new SafetyTimer({ maxSeconds: 90 }),
+        field,
+        defense: new DefenseFacility({ level: 1, maxTimerSeconds: 90 }),
+        player
+      });
+
+      expect(controller.getHUDViewModel().mainAction).toEqual({
+        type: "PLANT",
+        label: "まく",
+        disabled: false
+      });
+      expect(controller.getHUDViewModel().activePlot?.plotId).toBe(plot.id);
+      expect(controller.onMainAction()).toBe(true);
+      controller.onTick(60);
+      expect(controller.getHUDViewModel().mainAction).toEqual({
+        type: "HARVEST",
+        label: "収穫する",
+        disabled: false
+      });
+      expect(controller.getHUDViewModel().pestRaid?.targetPlotId).toBe(plot.id);
+      expect(controller.onMainAction()).toBe(true);
+      expect(player.getItemCount("turnip")).toBe(1);
+    }
   });
 
   it("畑1区画の近傍でだけメインボタンが有効になり、まく→育つ→収穫→またまけるが一巡する（所持金は増えない）", () => {

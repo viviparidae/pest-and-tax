@@ -67,12 +67,12 @@ describe("Player (Domain Entity)", () => {
       expect(player.getPosition().z).toBeGreaterThan(-1.5);
     });
 
-    it("ワールド外周の±10で停止する", () => {
-      const player = new Player({ initialPosition: { x: 9, z: -9 } });
+    it("ワールドの横方向の±10で停止する", () => {
+      const player = new Player({ initialPosition: { x: 9, z: 0 } });
 
-      player.move({ x: 1, y: -1 }, 1);
+      player.move({ x: 1, y: 0 }, 1);
 
-      expect(player.getPosition()).toEqual({ x: 10, z: -10 });
+      expect(player.getPosition()).toEqual({ x: 10, z: 0 });
     });
 
     it("対象畑区画のそばだけで近傍判定が有効になる", () => {

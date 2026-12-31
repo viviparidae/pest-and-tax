@@ -23,15 +23,18 @@ export interface MovementVector {
 export const PLAYER_MOVE_SPEED = 4.2;
 export const PLAYER_COLLISION_RADIUS = 0.32;
 export const WORLD_BOUND = 10;
+export const WORLD_MIN_Z = -15;
 export const ACTIVE_FARM_PLOT_ID = "plot-1";
 export const FARM_INTERACT_DISTANCE = 1.1;
 export const SHIPPING_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
 export const DEFENSE_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
+export const TAX_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
 
 export type InteractableTarget =
   | "FARM_PLOT"
   | "SHIPPING_CRATE"
   | "DEFENSE_FACILITY"
+  | "TAX_BOX"
   | null;
 
 export const FARM_PLOT_BOXES: readonly FarmPlotDefinition[] = [
@@ -57,10 +60,34 @@ export const DEFENSE_FACILITY_BOX: CollisionBox = {
   rotation: 0.06
 };
 
+export const TAX_BOX: CollisionBox = {
+  x: 2.2,
+  z: -8.1,
+  halfWidth: 0.42,
+  halfDepth: 0.36,
+  rotation: -0.1
+};
+
+export const RIVER_CENTER: WorldPosition = { x: -0.2, z: -11.2 };
+export const BROKEN_BRIDGE_BOX: CollisionBox = {
+  ...RIVER_CENTER,
+  halfWidth: 1.2,
+  halfDepth: 2,
+  rotation: 0
+};
+
+const RIVER_BANK_COLLISION_BOXES: readonly CollisionBox[] = [
+  { x: -5.6, z: RIVER_CENTER.z, halfWidth: 4.4, halfDepth: 1.1, rotation: 0 },
+  { x: 5.6, z: RIVER_CENTER.z, halfWidth: 4.4, halfDepth: 1.1, rotation: 0 }
+];
+
 export const WORLD_COLLISION_BOXES: readonly CollisionBox[] = [
   ...FARM_PLOT_BOXES,
   ...SHIPPING_CRATE_BOXES,
   DEFENSE_FACILITY_BOX,
+  TAX_BOX,
+  ...RIVER_BANK_COLLISION_BOXES,
+  BROKEN_BRIDGE_BOX,
   { x: 5.7, z: -6.5, halfWidth: 2.24, halfDepth: 1.92, rotation: -0.1 },
   { x: -5.9, z: -6.8, halfWidth: 1.99, halfDepth: 1.82, rotation: 0.13 }
 ];
@@ -96,10 +123,28 @@ export function distanceToCollisionBoxes(
 
 export function isNearFarmPlot(
   position: WorldPosition,
-  plot: CollisionBox = ACTIVE_FARM_PLOT,
+  plot?: CollisionBox,
   maxDistance = FARM_INTERACT_DISTANCE
 ): boolean {
-  return distanceToCollisionBox(position, plot) <= maxDistance;
+  return plot
+    ? distanceToCollisionBox(position, plot) <= maxDistance
+    : resolveNearestFarmPlot(position, maxDistance) !== null;
+}
+
+export function resolveNearestFarmPlot(
+  position: WorldPosition,
+  maxDistance = Number.POSITIVE_INFINITY
+): FarmPlotDefinition | null {
+  let nearest: FarmPlotDefinition | null = null;
+  let nearestDistance = maxDistance;
+  for (const plot of FARM_PLOT_BOXES) {
+    const distance = distanceToCollisionBox(position, plot);
+    if (distance <= nearestDistance) {
+      nearest = plot;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 export function isNearShippingCrate(
@@ -120,22 +165,32 @@ export function isNearDefenseFacility(
 
 export function resolveNearestInteractable(
   position: WorldPosition,
-  plot: CollisionBox = ACTIVE_FARM_PLOT,
+  plot?: CollisionBox,
   crates: readonly CollisionBox[] = SHIPPING_CRATE_BOXES,
   plotMaxDistance = FARM_INTERACT_DISTANCE,
   crateMaxDistance = SHIPPING_INTERACT_DISTANCE,
   defense: CollisionBox = DEFENSE_FACILITY_BOX,
-  defenseMaxDistance = DEFENSE_INTERACT_DISTANCE
+  defenseMaxDistance = DEFENSE_INTERACT_DISTANCE,
+  taxBox: CollisionBox = TAX_BOX,
+  taxMaxDistance = TAX_INTERACT_DISTANCE
 ): InteractableTarget {
+  const nearestPlot = resolveNearestFarmPlot(position);
+  const plotDistance = plot
+    ? distanceToCollisionBox(position, plot)
+    : nearestPlot
+      ? distanceToCollisionBox(position, nearestPlot)
+      : Infinity;
   const candidates: Array<{ target: Exclude<InteractableTarget, null>; distance: number }> = [
-    { target: "FARM_PLOT", distance: distanceToCollisionBox(position, plot) },
+    { target: "FARM_PLOT", distance: plotDistance },
     { target: "SHIPPING_CRATE", distance: distanceToCollisionBoxes(position, crates) },
-    { target: "DEFENSE_FACILITY", distance: distanceToCollisionBox(position, defense) }
+    { target: "DEFENSE_FACILITY", distance: distanceToCollisionBox(position, defense) },
+    { target: "TAX_BOX", distance: distanceToCollisionBox(position, taxBox) }
   ];
   const maxDistances: Record<Exclude<InteractableTarget, null>, number> = {
     FARM_PLOT: plotMaxDistance,
     SHIPPING_CRATE: crateMaxDistance,
-    DEFENSE_FACILITY: defenseMaxDistance
+    DEFENSE_FACILITY: defenseMaxDistance,
+    TAX_BOX: taxMaxDistance
   };
 
   let nearest: Exclude<InteractableTarget, null> | null = null;
@@ -168,8 +223,12 @@ export function moveWithinWorld(
   vector: MovementVector,
   deltaSeconds: number,
   obstacles: readonly CollisionBox[] = WORLD_COLLISION_BOXES,
-  radius = PLAYER_COLLISION_RADIUS
+  radius = PLAYER_COLLISION_RADIUS,
+  bridgeOpened = false
 ): WorldPosition {
+  const activeObstacles = bridgeOpened
+    ? obstacles.filter((obstacle) => obstacle !== BROKEN_BRIDGE_BOX)
+    : obstacles;
   const deltaX = vector.x * PLAYER_MOVE_SPEED * deltaSeconds;
   const deltaZ = vector.y * PLAYER_MOVE_SPEED * deltaSeconds;
   const steps = Math.max(
@@ -182,12 +241,12 @@ export function moveWithinWorld(
 
   for (let i = 0; i < steps; i++) {
     const x = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, next.x + stepX));
-    if (!isBlocked({ x, z: next.z }, radius, obstacles)) {
+    if (!isBlocked({ x, z: next.z }, radius, activeObstacles)) {
       next.x = x;
     }
 
-    const z = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, next.z + stepZ));
-    if (!isBlocked({ x: next.x, z }, radius, obstacles)) {
+    const z = Math.max(WORLD_MIN_Z, Math.min(WORLD_BOUND, next.z + stepZ));
+    if (!isBlocked({ x: next.x, z }, radius, activeObstacles)) {
       next.z = z;
     }
   }
