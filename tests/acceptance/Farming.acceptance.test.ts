@@ -6,6 +6,7 @@ import { SafetyTimer } from "../../src/domain/entities/SafetyTimer";
 import { FarmingUseCase } from "../../src/usecases/FarmingUseCase";
 import { TickGameUseCase } from "../../src/usecases/TickGameUseCase";
 import { WindTimerUseCase } from "../../src/usecases/WindTimerUseCase";
+import { PestRaid } from "../../src/domain/entities/PestRaid";
 
 describe("US-FARM-01：作物の育成・収穫・出荷による資金獲得", () => {
   let field: CropField;
@@ -14,15 +15,17 @@ describe("US-FARM-01：作物の育成・収穫・出荷による資金獲得", 
   let farmingUseCase: FarmingUseCase;
   let tickGameUseCase: TickGameUseCase;
   let windTimerUseCase: WindTimerUseCase;
+  let pestRaid: PestRaid;
 
   beforeEach(() => {
     field = new CropField();
     player = new Player({ initialGold: 10 });
     timer = new SafetyTimer({ maxSeconds: 90 });
+    pestRaid = new PestRaid();
 
     farmingUseCase = new FarmingUseCase({ field, player });
-    tickGameUseCase = new TickGameUseCase({ timer, field });
-    windTimerUseCase = new WindTimerUseCase({ timer });
+    tickGameUseCase = new TickGameUseCase({ timer, field, pestRaid });
+    windTimerUseCase = new WindTimerUseCase({ timer, pestRaid });
   });
 
   describe("AC-FARM-01：基本作物の種まき・水やり・短期収穫", () => {

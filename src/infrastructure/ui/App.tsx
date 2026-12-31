@@ -135,11 +135,15 @@ export function App({ controller }: AppProps) {
 
         {hud.isExpired && !menuOpen && (
           <div className="status-banner danger" role="alert">
-            {hud.pestRaid && !hud.pestRaid.cropsDestroyed
-              ? `害虫が畑に来た！ぜんまいを巻いて（あと${Math.ceil(hud.pestRaid.remainingGraceSeconds)}秒）`
-              : hud.pestRaid && !hud.pestRaid.hadCropsOnDevastation
-                ? "タイマー切れ：害虫が去りました"
-                : "タイマー切れ：作物が全滅しました"}
+            {hud.pestRaid?.phase === "EATING"
+              ? `害虫が畑に入った！ぜんまいを巻いて（あと${Math.ceil(hud.pestRaid.remainingGraceSeconds)}秒）`
+              : hud.pestRaid?.phase === "INVADING"
+                ? "防衛範囲を突破！ぜんまいを巻いて"
+                : hud.pestRaid?.phase === "DEVASTATED"
+                  ? hud.pestRaid.hadCropsOnDevastation
+                    ? "タイマー切れ：作物が全滅しました"
+                    : "タイマー切れ：害虫が去りました"
+                  : "タイマー切れ！害虫が畑に向かっています"}
           </div>
         )}
 

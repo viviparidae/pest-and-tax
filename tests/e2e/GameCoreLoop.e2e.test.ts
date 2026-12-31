@@ -115,7 +115,7 @@ describe("E2E：『pest-and-tax』農園防衛・経済コアループ", () => {
     expect(player.getGold()).toBe(0);
 
     // -------------------------------------------------------------
-    // 7. 害虫襲来による作物全滅シナリオ（フェイルセーフ動作の検証）
+    // 7. 常時害虫の侵入による作物全滅シナリオ（フェイルセーフ動作の検証）
     // -------------------------------------------------------------
     // 新たにカブを植えるが、ゼンマイを巻き直さずに遠出を続け放置
     controller.onPlantAndWater("plot-doomed", CropType.BASIC_TURNIP);
@@ -124,14 +124,21 @@ describe("E2E：『pest-and-tax』農園防衛・経済コアループ", () => {
     // タイマーが0秒に達するまで時間を進める (前の育成で90秒消費済みのため残り90秒)
     controller.onTick(90);
 
-    // タイマー切れ直後は害虫襲来中で、猶予中は作物が残っている
+    // タイマー切れ直後は害虫が境界を越えて侵入前/侵入中で、猶予中は作物が残っている
     hud = controller.getHUDViewModel();
     expect(hud.isExpired).toBe(true);
     expect(hud.timerDisplay).toBe("00:00");
     expect(field.getCropCount()).toBe(1);
 
-    // 猶予時間を過ぎると、害虫に食い荒らされて作物が全滅したことを検証
-    controller.onTick(PEST_GRACE_SECONDS);
+    // 害虫が防衛範囲に入ってから猶予時間を過ぎると、作物が全滅したことを検証
+    for (let i = 0; i < 40 && controller.getHUDViewModel().pestRaid?.phase !== "EATING"; i++) {
+      controller.onTick(0.25);
+    }
+    expect(controller.getHUDViewModel().pestRaid?.isBreached).toBe(true);
+    expect(controller.getHUDViewModel().pestRaid?.phase).toBe("EATING");
+    controller.onTick(
+      controller.getHUDViewModel().pestRaid?.remainingGraceSeconds ?? PEST_GRACE_SECONDS
+    );
     expect(field.getCropCount()).toBe(0); // 作物全滅
 
     // -------------------------------------------------------------

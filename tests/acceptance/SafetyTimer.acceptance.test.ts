@@ -7,12 +7,14 @@ import { Player } from "../../src/domain/entities/Player";
 import { TickGameUseCase } from "../../src/usecases/TickGameUseCase";
 import { WindTimerUseCase } from "../../src/usecases/WindTimerUseCase";
 import { UpgradeDefenseUseCase } from "../../src/usecases/UpgradeDefenseUseCase";
+import { PestRaid } from "../../src/domain/entities/PestRaid";
 
 describe("US-DEF-01：安心タイマーの管理と防衛設備の保守", () => {
   let timer: SafetyTimer;
   let field: CropField;
   let defense: DefenseFacility;
   let player: Player;
+  let pestRaid: PestRaid;
   let tickGameUseCase: TickGameUseCase;
   let windTimerUseCase: WindTimerUseCase;
   let upgradeDefenseUseCase: UpgradeDefenseUseCase;
@@ -22,26 +24,70 @@ describe("US-DEF-01：安心タイマーの管理と防衛設備の保守", () =
     field = new CropField();
     defense = new DefenseFacility({ level: 1, maxTimerSeconds: 90 });
     player = new Player({ initialGold: 100 });
+    pestRaid = new PestRaid();
 
-    tickGameUseCase = new TickGameUseCase({ timer, field });
-    windTimerUseCase = new WindTimerUseCase({ timer });
+    tickGameUseCase = new TickGameUseCase({ timer, field, pestRaid });
+    windTimerUseCase = new WindTimerUseCase({ timer, pestRaid });
     upgradeDefenseUseCase = new UpgradeDefenseUseCase({ timer, defense, player });
   });
 
-  describe("AC-DEF-01：タイマーカウントダウンと0秒時の作物全損", () => {
-    it("設備補給を行わずに実時間が経過し安心タイマーが0秒に達すると、未収穫の作物がすべて食害により全滅する", () => {
+  describe("AC-DEF-01：常時害虫の防衛境界と侵入後の食害猶予", () => {
+    it("タイマー0秒では作物は無事で、害虫の食害開始から15秒後に未収穫作物が全滅する", () => {
       // 【前提】畑に未収穫の作物が植えられており、防衛設備が稼働している
       field.plant("plot-1", CropType.BASIC_TURNIP);
       field.plant("plot-2", CropType.PREMIUM_PUMPKIN);
       expect(field.getCropCount()).toBe(2);
       expect(timer.isExpired()).toBe(false);
 
-      // 【もし】設備補給を行わずに実時間が経過し、安心タイマーが0秒に達した (90秒経過)
+      // 【もし】設備補給を行わずに実時間が経過し、安心タイマーが0秒に達した
       tickGameUseCase.execute(90);
 
-      // 【ならば】安心タイマーは0秒になり、畑の未収穫作物がすべて消滅する
+      // 【ならば】タイマー切れ直後は害虫が防衛範囲の外におり、作物は残っている
       expect(timer.getRemainingSeconds()).toBe(0);
       expect(timer.isExpired()).toBe(true);
+      expect(field.getCropCount()).toBe(2);
+
+      // 害虫が畑に到達して食べ始めてから15秒間は猶予がある
+      for (let i = 0; i < 40 && pestRaid.getStatus().phase !== "EATING"; i++) {
+        tickGameUseCase.execute(0.25);
+      }
+      expect(pestRaid.getStatus().phase).toBe("EATING");
+      expect(field.getCropCount()).toBe(2);
+      tickGameUseCase.execute(pestRaid.getStatus().remainingGraceSeconds);
+      expect(field.getCropCount()).toBe(0);
+    });
+
+    it("常時害虫モデルでは稼働中は境界で追い返され、タイマー切れ後の侵入と猶予経過で全滅し、猶予内の巻き直しで作物が守られる", () => {
+      const raidTick = new TickGameUseCase({ timer, field, pestRaid });
+      const raidWind = new WindTimerUseCase({ timer, pestRaid });
+      field.plant("plot-1", CropType.BASIC_TURNIP);
+
+      // 稼働中は境界で追い返され、作物は無事
+      raidTick.execute(90);
+      expect(timer.isExpired()).toBe(true);
+      expect(pestRaid.isBreached()).toBe(false);
+      expect(field.getCropCount()).toBe(1);
+
+      // 防衛停止後に害虫が侵入・食害する
+      for (let i = 0; i < 40 && pestRaid.getStatus().phase !== "EATING"; i++) {
+        raidTick.execute(0.25);
+      }
+      expect(pestRaid.isBreached()).toBe(true);
+      expect(pestRaid.getStatus().phase).toBe("EATING");
+      expect(field.getCropCount()).toBe(1);
+
+      // 猶予内に巻き直すと追い返されて作物は無事
+      expect(raidWind.execute()).toBe("REPELLED");
+      expect(pestRaid.isBreached()).toBe(false);
+      expect(field.getCropCount()).toBe(1);
+
+      // 再び停止して侵入させ、猶予終了まで放置すると全滅する
+      raidTick.execute(90);
+      for (let i = 0; i < 40 && pestRaid.getStatus().phase !== "EATING"; i++) {
+        raidTick.execute(0.25);
+      }
+      expect(pestRaid.getStatus().phase).toBe("EATING");
+      raidTick.execute(pestRaid.getStatus().remainingGraceSeconds);
       expect(field.getCropCount()).toBe(0);
     });
   });

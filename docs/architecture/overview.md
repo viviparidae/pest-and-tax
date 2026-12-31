@@ -57,7 +57,7 @@ flowchart TD
     end
 
     subgraph UseCases ["Application UseCases (ユースケース層)"]
-        TickGameUC["TickGameUseCase\n(実時間進行 / 害虫全滅判定)"]
+        TickGameUC["TickGameUseCase\n(実時間進行 / 常時害虫・食害全滅判定)"]
         WindTimerUC["WindTimerUseCase\n(ゼンマイ巻き・簡易メンテ)"]
         UpgradeDefenseUC["UpgradeDefenseUseCase\n(設備強化・タイマー上限拡張)"]
         FarmingUC["FarmingUseCase\n(種まき / 水やり / 収穫 / 出荷)"]
@@ -67,6 +67,7 @@ flowchart TD
 
     subgraph Domain ["Pure Domain (ドメイン層 - 依存なし)"]
         SafetyTimer["SafetyTimer (Entity)\n(残り秒数, 上限秒数, 一時停止フラグ)"]
+        PestRaid["PestRaid (Entity)\n(常時接近・防衛境界追い返し・食害猶予)"]
         CropField["CropField (Aggregate)\n(耕作区画, 作物リスト)"]
         Crop["Crop (Entity)\n(種類: 基本/高級, 成長度, 水分)"]
         DefenseFacility["DefenseFacility (Entity)\n(レベル, タイマー上限倍率)"]
@@ -90,7 +91,9 @@ flowchart TD
 
     TickGameUC --> SafetyTimer
     TickGameUC --> CropField
+    TickGameUC --> PestRaid
     WindTimerUC --> SafetyTimer
+    WindTimerUC --> PestRaid
     UpgradeDefenseUC --> DefenseFacility
     UpgradeDefenseUC --> SafetyTimer
     FarmingUC --> CropField
@@ -185,8 +188,9 @@ classDiagram
 ```
 
 ### 3.1 主要ビジネスルールの不変条件 (Invariants)
-1. **タイマーゼロ時の作物全滅**:
-   - `SafetyTimer.isExpired() === true` となった瞬間、`CropField.witherAll()` が実行され、すべての未収穫作物が消滅する。
+1. **常時害虫と防衛停止時の侵入・作物全滅**:
+   - 防衛稼働中（`SafetyTimer.isExpired() === false`）は、常時畑をめがけて接近する害虫が防衛範囲の境界で追い返され、再出現を循環する。
+   - `SafetyTimer.isExpired() === true` で装置が止まると害虫が防衛範囲を突破して畑へ侵入し、食害を始めてから15秒以内に `wind()` されなければ `CropField.witherAll()` が実行されて未収穫作物が全滅する。全滅後は害虫が撤退し、常時襲来の循環に戻る。
 2. **高級作物の時間制約**:
    - `CropType.PREMIUM_PUMPKIN.growthTimeSeconds`（例: 180秒） > 初期 `SafetyTimer.maxSeconds`（例: 90秒）。
    - 途中で `wind()` を行うか、`DefenseFacility.upgrade()` でタイマー上限を拡張しなければ収穫まで生存できない。
@@ -199,7 +203,7 @@ classDiagram
 
 ## 4. コアシナリオ・シーケンス設計
 
-### 4.1 シナリオ 1: 実時間 Tick とタイマー 0 秒（作物全損）
+### 4.1 シナリオ 1: 実時間 Tick と常時害虫・防衛停止時の作物全損
 
 ```mermaid
 sequenceDiagram
@@ -209,6 +213,7 @@ sequenceDiagram
     participant Controller as GameController
     participant TickUC as TickGameUseCase
     participant Timer as SafetyTimer
+    participant Pest as PestRaid
     participant Field as CropField
     participant Presenter as HUDPresenter
 
@@ -217,19 +222,26 @@ sequenceDiagram
     alt ポーズ中 (ダイアログ開等)
         TickUC->>Timer: isPaused()
         Timer-->>TickUC: true
-        Note over TickUC: 時間進行をスキップ
+        Note over TickUC: 時間進行・害虫移動をスキップ
     else 通常プレイ中
         TickUC->>Timer: tick(deltaTime)
-        alt タイマー残り時間 > 0
-            TickUC->>Field: tick(deltaTime) (作物の成長)
-        else タイマーが 0 に到達 (害虫襲来)
-            TickUC->>Field: witherAll()
-            Field-->>TickUC: 作物全滅イベント発生
+        alt タイマー残り時間 > 0 (防衛稼働中)
+            TickUC->>Field: tick(activeSeconds) (作物の成長)
+            TickUC->>Pest: tick(activeSeconds, isDefenseActive=true)
+            Note over Pest: 害虫は防衛範囲の境界で追い返され循環
+        else タイマーが 0 (防衛停止中)
+            TickUC->>Pest: tick(overflowSeconds, isDefenseActive=false)
+            Note over Pest: 害虫が防衛範囲を突破し畑で食害開始
+            alt 猶予終了 (畑侵入から15秒)
+                TickUC->>Field: witherAll()
+                TickUC->>Pest: markDevastated(hadCrops)
+                Note over Pest: 撤退後に常時襲来の循環へ戻る
+            end
         end
     end
     TickUC-->>Controller: GameStateSnapshot
     Controller->>Presenter: present(GameStateSnapshot)
-    Presenter-->>Player: HUD更新 (ゼンマイゲージ減少 / 全損アラート)
+    Presenter-->>Player: HUD更新 (ゼンマイゲージ減少 / 侵入警告・全損アラート)
 ```
 
 ### 4.2 シナリオ 2: 収穫・出荷・納税・橋の修復開通
@@ -283,6 +295,7 @@ pest-and-tax/
 │   ├── domain/                    # 純粋ドメイン層 (Zero external dependencies)
 │   │   ├── entities/
 │   │   │   ├── SafetyTimer.ts
+│   │   │   ├── PestRaid.ts
 │   │   │   ├── Crop.ts
 │   │   │   ├── CropField.ts
 │   │   │   ├── DefenseFacility.ts
@@ -339,8 +352,8 @@ pest-and-tax/
 
 | 要求 ID | 要求概要 | ドメイン層 | ユースケース層 | インフラ・プレゼンテーション層 |
 | :--- | :--- | :--- | :--- | :--- |
-| `AC-DEF-01` | タイマー常時減算・0秒で作物全損 | `SafetyTimer`, `CropField.witherAll()` | `TickGameUseCase` | `HUDPresenter`, `ReactUI`, `ThreeSceneRenderer` |
-| `AC-DEF-02` | 手作業メンテによるタイマー回復 | `SafetyTimer.wind()` | `WindTimerUseCase` | `GameController`, `InputAdapter` |
+| `AC-DEF-01` | 常時害虫の防衛境界ブロック・停止時の侵入と猶予後の作物全損 | `SafetyTimer`, `PestRaid`, `CropField.witherAll()` | `TickGameUseCase` | `HUDPresenter`, `ReactUI`, `ThreeSceneRenderer` |
+| `AC-DEF-02` | 手作業メンテによるタイマー回復・害虫追い返し | `SafetyTimer.wind()`, `PestRaid.onWind()` | `WindTimerUseCase` | `GameController`, `InputAdapter` |
 | `AC-DEF-03` | 資金投資によるタイマー上限拡張 | `DefenseFacility.upgrade()`, `SafetyTimer.upgradeMax()` | `UpgradeDefenseUseCase` | `GameController`, `HUDPresenter`, `ReactUI` |
 | `AC-FARM-01` | 基本作物の種まき・水やり・収穫 | `CropField.plant()`, `Crop.grow()` | `FarmingUseCase` | `ThreeSceneRenderer`, `ReactUI` |
 | `AC-FARM-02` | 高級作物の育成（タイマー維持必須） | `CropType.PREMIUM_PUMPKIN` | `FarmingUseCase`, `TickGameUseCase` | `ThreeSceneRenderer` |

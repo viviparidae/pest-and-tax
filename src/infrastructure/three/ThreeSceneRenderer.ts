@@ -2,7 +2,12 @@ import * as THREE from "three";
 import type { MoveVector } from "../input/InputAdapter";
 import type { PlayerPosition } from "../../domain/entities/Player";
 import { CropGrowthStage } from "../../domain/entities/Crop";
-import { PEST_COUNT, type PestSnapshot } from "../../domain/entities/PestRaid";
+import {
+  PEST_COUNT,
+  PEST_DEFENSE_CENTER,
+  PEST_DEFENSE_RADIUS,
+  type PestSnapshot
+} from "../../domain/entities/PestRaid";
 import {
   ACTIVE_FARM_PLOT_ID,
   DEFENSE_FACILITY_BOX,
@@ -93,7 +98,8 @@ export class ThreeSceneRenderer {
   private resizeObserver: ResizeObserver;
   private playerGroup: THREE.Group;
   private defenseKeyGroup: THREE.Group | null = null;
-  private pestGroups: THREE.Group[] = [];
+  private defenseRingMaterial: THREE.MeshBasicMaterial | null = null;
+  private pestGroups: Map<string, THREE.Group> = new Map();
   private cropStageGroups: Partial<Record<CropGrowthStage, THREE.Group>> = {};
   private activeCropStage: CropGrowthStage | null = null;
   private harvestBobPhase = 0;
@@ -266,6 +272,8 @@ export class ThreeSceneRenderer {
 
     // 防衛設備（シンプルなぜんまい塔・落ち着いた配色）
     this.setupDefenseFacility(DEFENSE_FACILITY_BOX, gradientMap);
+    // 畑の防衛範囲リング（最小限の地面表示）
+    this.setupDefenseRing();
 
     // 住宅2軒（切り妻屋根＋軒の出＋窓・玄関＋落ち着いた彩度）
     this.addHouse({
@@ -777,6 +785,26 @@ export class ThreeSceneRenderer {
     this.scene.add(group);
   }
 
+  private setupDefenseRing(): void {
+    const ringGeo = new THREE.RingGeometry(
+      PEST_DEFENSE_RADIUS - 0.1,
+      PEST_DEFENSE_RADIUS + 0.1,
+      64
+    );
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x6bbfa3,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(PEST_DEFENSE_CENTER.x, 0.05, PEST_DEFENSE_CENTER.z);
+    this.defenseRingMaterial = ringMat;
+    this.scene.add(ring);
+  }
+
   private setupPests(gradientMap: THREE.DataTexture): void {
     const shellMat = new THREE.MeshToonMaterial({ color: 0x6f4e6b, gradientMap });
     const headMat = new THREE.MeshToonMaterial({ color: 0x463948, gradientMap });
@@ -848,7 +876,7 @@ export class ThreeSceneRenderer {
 
       pest.visible = false;
       this.scene.add(pest);
-      this.pestGroups.push(pest);
+      this.pestGroups.set(`pest-${i + 1}`, pest);
     }
   }
 
@@ -865,6 +893,11 @@ export class ThreeSceneRenderer {
 
     if (this.defenseKeyGroup && !isPaused && !isTimerExpired) {
       this.defenseKeyGroup.rotation.y += deltaSeconds * 0.9;
+    }
+
+    if (this.defenseRingMaterial) {
+      this.defenseRingMaterial.color.setHex(isTimerExpired ? 0xc97b63 : 0x6bbfa3);
+      this.defenseRingMaterial.opacity = isTimerExpired ? 0.22 : 0.36;
     }
 
     if (this.activeCropStage !== cropStage) {
@@ -894,14 +927,12 @@ export class ThreeSceneRenderer {
     this.playerGroup.position.x = playerPosition.x;
     this.playerGroup.position.z = playerPosition.z;
 
-    for (let i = 0; i < this.pestGroups.length; i++) {
-      const group = this.pestGroups[i];
-      const pest = pests[i];
-      if (!pest) {
-        group.visible = false;
-        continue;
-      }
+    const visiblePestIds = new Set<string>();
+    for (const pest of pests) {
+      const group = this.pestGroups.get(pest.id);
+      if (!group) continue;
 
+      visiblePestIds.add(pest.id);
       group.visible = true;
       group.position.x = pest.x;
       group.position.z = pest.z;
@@ -919,6 +950,12 @@ export class ThreeSceneRenderer {
         group.position.y = 0.02 + Math.abs(Math.sin(pest.eatPhase * 11)) * 0.045;
         group.rotation.x = 0;
         group.rotation.z = Math.sin(pest.eatPhase * 11) * 0.06;
+      }
+    }
+
+    for (const [id, group] of this.pestGroups) {
+      if (!visiblePestIds.has(id)) {
+        group.visible = false;
       }
     }
 

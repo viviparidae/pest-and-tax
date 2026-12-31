@@ -1,6 +1,5 @@
 import { SafetyTimer } from "../domain/entities/SafetyTimer";
 import { PestRaid } from "../domain/entities/PestRaid";
-import { DEFENSE_FACILITY_BOX } from "../domain/WorldCollision";
 
 export interface WindTimerUseCaseDependencies {
   timer: SafetyTimer;
@@ -20,10 +19,7 @@ export class WindTimerUseCase {
     // AC-DEF-02: 手作業メンテによるタイマー回復
     this.timer.wind();
     if (this.pestRaid) {
-      return this.pestRaid.onWind({
-        x: DEFENSE_FACILITY_BOX.x,
-        z: DEFENSE_FACILITY_BOX.z
-      });
+      return this.pestRaid.onWind(this.pestRaid.getDefenseCenter());
     }
     return "NONE";
   }
