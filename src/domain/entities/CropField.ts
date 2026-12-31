@@ -57,5 +57,12 @@ export class CropField {
   public getCropCount(): number {
     return this.plots.size;
   }
+
+  public getFirstOccupiedPlotId(): string | null {
+    for (const plotId of this.plots.keys()) {
+      return plotId;
+    }
+    return null;
+  }
 }
 

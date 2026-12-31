@@ -4,6 +4,7 @@ import { CropField } from "../../domain/entities/CropField";
 import { DefenseFacility } from "../../domain/entities/DefenseFacility";
 import { VillageTax } from "../../domain/entities/VillageTax";
 import { CropGrowthStage, CropType } from "../../domain/entities/Crop";
+import type { PestRaidStatus } from "../../domain/entities/PestRaid";
 import {
   ACTIVE_FARM_PLOT_ID,
   resolveNearestInteractable
@@ -48,6 +49,7 @@ export interface HUDViewModel {
   activePlot?: PlotVisualState;
   shippingMessage?: string | null;
   feedbackMessage?: string | null;
+  pestRaid?: PestRaidStatus;
 }
 
 export class HUDPresenter {
@@ -112,6 +114,7 @@ export class HUDPresenter {
       activeDialogue?: { name: string; message: string; quest: string } | null;
       shippingMessage?: string | null;
       feedbackMessage?: string | null;
+      pestRaid?: PestRaidStatus;
     }
   ): HUDViewModel {
     const max = timer.getMaxSeconds();
@@ -142,7 +145,8 @@ export class HUDPresenter {
         cropType: activeCrop ? activeCrop.getType() : null
       },
       shippingMessage: extra?.shippingMessage ?? null,
-      feedbackMessage: extra?.feedbackMessage ?? extra?.shippingMessage ?? null
+      feedbackMessage: extra?.feedbackMessage ?? extra?.shippingMessage ?? null,
+      pestRaid: extra?.pestRaid
     };
   }
 }

@@ -4,6 +4,7 @@ import { CropField } from "../../src/domain/entities/CropField";
 import { DefenseFacility } from "../../src/domain/entities/DefenseFacility";
 import { Player } from "../../src/domain/entities/Player";
 import { CropType } from "../../src/domain/entities/Crop";
+import { PEST_GRACE_SECONDS } from "../../src/domain/entities/PestRaid";
 import { VillageTax } from "../../src/domain/entities/VillageTax";
 import { ScavengeSpot } from "../../src/domain/entities/ScavengeSpot";
 import { GameController } from "../../src/adapters/controllers/GameController";
@@ -120,13 +121,17 @@ describe("E2E：『pest-and-tax』農園防衛・経済コアループ", () => {
     controller.onPlantAndWater("plot-doomed", CropType.BASIC_TURNIP);
     expect(field.getCropCount()).toBe(1);
 
-    // タイマーが0秒に達するまで時間を進める (現在のタイマー上限180秒経過)
-    controller.onTick(180);
+    // タイマーが0秒に達するまで時間を進める (前の育成で90秒消費済みのため残り90秒)
+    controller.onTick(90);
 
-    // タイマーが切れ、害虫に食い荒らされて作物が全滅したことを検証
+    // タイマー切れ直後は害虫襲来中で、猶予中は作物が残っている
     hud = controller.getHUDViewModel();
     expect(hud.isExpired).toBe(true);
     expect(hud.timerDisplay).toBe("00:00");
+    expect(field.getCropCount()).toBe(1);
+
+    // 猶予時間を過ぎると、害虫に食い荒らされて作物が全滅したことを検証
+    controller.onTick(PEST_GRACE_SECONDS);
     expect(field.getCropCount()).toBe(0); // 作物全滅
 
     // -------------------------------------------------------------

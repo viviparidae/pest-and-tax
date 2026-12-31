@@ -6,6 +6,7 @@ import { VillageTax } from "../../domain/entities/VillageTax";
 import { VillagerNpc } from "../../domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../domain/entities/ScavengeSpot";
 import { CropType } from "../../domain/entities/Crop";
+import { PestRaid, type PestSnapshot } from "../../domain/entities/PestRaid";
 import {
   ACTIVE_FARM_PLOT_ID,
   resolveNearestInteractable
@@ -25,13 +26,15 @@ export interface GameControllerProps {
   player: Player;
   tax?: VillageTax;
   npc?: VillagerNpc;
+  pestRaid?: PestRaid;
 }
 
 const FEEDBACK_MESSAGE_SECONDS = 2.5;
 const WIND_FEEDBACK_MESSAGE = "ぜんまいを巻いた";
+const REPEL_FEEDBACK_MESSAGE = "害虫を追い返した";
 
 interface ActiveFeedback {
-  kind: "shipping" | "wind";
+  kind: "shipping" | "wind" | "pest";
   message: string;
   remainingSeconds: number;
 }
@@ -54,6 +57,7 @@ export class GameController {
   private player: Player;
   private tax: VillageTax;
   private npc: VillagerNpc;
+  private pestRaid: PestRaid;
 
   private tickUseCase: TickGameUseCase;
   private windUseCase: WindTimerUseCase;
@@ -77,9 +81,17 @@ export class GameController {
       message: "おお！橋を直して渡ってきてくれたんじゃな！実は珍発明を作りたいんじゃ...",
       questTitle: "新型カカシの設計図集め"
     });
+    this.pestRaid = props.pestRaid ?? new PestRaid();
 
-    this.tickUseCase = new TickGameUseCase({ timer: this.timer, field: this.field });
-    this.windUseCase = new WindTimerUseCase({ timer: this.timer });
+    this.tickUseCase = new TickGameUseCase({
+      timer: this.timer,
+      field: this.field,
+      pestRaid: this.pestRaid
+    });
+    this.windUseCase = new WindTimerUseCase({
+      timer: this.timer,
+      pestRaid: this.pestRaid
+    });
     this.upgradeUseCase = new UpgradeDefenseUseCase({
       timer: this.timer,
       defense: this.defense,
@@ -116,8 +128,20 @@ export class GameController {
     return this.player.getPosition();
   }
 
+  public getPestSnapshots(): PestSnapshot[] {
+    return this.pestRaid.getPests();
+  }
+
   public onWind(): void {
-    this.windUseCase.execute();
+    const outcome = this.windUseCase.execute();
+    if (outcome === "REPELLED") {
+      this.activeFeedback = {
+        kind: "pest",
+        message: REPEL_FEEDBACK_MESSAGE,
+        remainingSeconds: FEEDBACK_MESSAGE_SECONDS
+      };
+      return;
+    }
     this.activeFeedback = {
       kind: "wind",
       message: WIND_FEEDBACK_MESSAGE,
@@ -241,7 +265,8 @@ export class GameController {
       activeDialogue: this.activeDialogue,
       shippingMessage:
         this.activeFeedback?.kind === "shipping" ? this.activeFeedback.message : null,
-      feedbackMessage: this.activeFeedback?.message ?? null
+      feedbackMessage: this.activeFeedback?.message ?? null,
+      pestRaid: this.pestRaid.getStatus()
     });
   }
 

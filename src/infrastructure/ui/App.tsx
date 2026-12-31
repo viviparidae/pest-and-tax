@@ -72,7 +72,8 @@ export function App({ controller }: AppProps) {
         isStopped,
         controller.getPlayerPosition(),
         latestHud.activePlot?.stage ?? null,
-        latestHud.isExpired
+        latestHud.isExpired,
+        controller.getPestSnapshots()
       );
 
       hudAccumulator += dtSeconds;
@@ -133,8 +134,12 @@ export function App({ controller }: AppProps) {
         </header>
 
         {hud.isExpired && !menuOpen && (
-          <div className="status-banner danger">
-            タイマー切れ：作物が全滅しました
+          <div className="status-banner danger" role="alert">
+            {hud.pestRaid && !hud.pestRaid.cropsDestroyed
+              ? `害虫が畑に来た！ぜんまいを巻いて（あと${Math.ceil(hud.pestRaid.remainingGraceSeconds)}秒）`
+              : hud.pestRaid && !hud.pestRaid.hadCropsOnDevastation
+                ? "タイマー切れ：害虫が去りました"
+                : "タイマー切れ：作物が全滅しました"}
           </div>
         )}
 

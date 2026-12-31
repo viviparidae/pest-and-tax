@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { MoveVector } from "../input/InputAdapter";
 import type { PlayerPosition } from "../../domain/entities/Player";
 import { CropGrowthStage } from "../../domain/entities/Crop";
+import { PEST_COUNT, type PestSnapshot } from "../../domain/entities/PestRaid";
 import {
   ACTIVE_FARM_PLOT_ID,
   DEFENSE_FACILITY_BOX,
@@ -92,6 +93,7 @@ export class ThreeSceneRenderer {
   private resizeObserver: ResizeObserver;
   private playerGroup: THREE.Group;
   private defenseKeyGroup: THREE.Group | null = null;
+  private pestGroups: THREE.Group[] = [];
   private cropStageGroups: Partial<Record<CropGrowthStage, THREE.Group>> = {};
   private activeCropStage: CropGrowthStage | null = null;
   private harvestBobPhase = 0;
@@ -137,6 +139,7 @@ export class ThreeSceneRenderer {
     this.setupWorld(gradientMap);
     this.playerGroup = this.createProtagonist(gradientMap);
     this.scene.add(this.playerGroup);
+    this.setupPests(gradientMap);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -774,13 +777,89 @@ export class ThreeSceneRenderer {
     this.scene.add(group);
   }
 
+  private setupPests(gradientMap: THREE.DataTexture): void {
+    const shellMat = new THREE.MeshToonMaterial({ color: 0x6f4e6b, gradientMap });
+    const headMat = new THREE.MeshToonMaterial({ color: 0x463948, gradientMap });
+    const spotMat = new THREE.MeshToonMaterial({ color: 0xc8a26d, gradientMap });
+    const limbMat = new THREE.MeshToonMaterial({ color: 0x3b3240, gradientMap });
+    const eyeMat = new THREE.MeshToonMaterial({ color: 0xf0ece1, gradientMap });
+
+    const bodyGeo = new THREE.SphereGeometry(0.18, 12, 10);
+    const headGeo = new THREE.SphereGeometry(0.105, 10, 8);
+    const spotGeo = new THREE.SphereGeometry(0.042, 8, 6);
+    const eyeGeo = new THREE.SphereGeometry(0.028, 8, 6);
+    const antennaGeo = new THREE.CylinderGeometry(0.011, 0.017, 0.17, 6);
+    const legGeo = new THREE.CylinderGeometry(0.018, 0.014, 0.16, 6);
+
+    for (let i = 0; i < PEST_COUNT; i++) {
+      const pest = new THREE.Group();
+
+      // 丸い体（落ち着いたプラム色・輪郭付き）
+      const body = new THREE.Mesh(bodyGeo, shellMat);
+      body.position.set(0, 0.14, -0.02);
+      body.scale.set(1.06, 0.78, 1.32);
+      body.castShadow = true;
+      body.add(createOutlineMesh(bodyGeo, 1.12));
+      pest.add(body);
+
+      // 背中の小さな斑点（上から見ても視認しやすく）
+      [-0.068, 0.068].forEach((offsetX) => {
+        const spot = new THREE.Mesh(spotGeo, spotMat);
+        spot.position.set(offsetX, 0.255, -0.05);
+        spot.scale.set(1.1, 0.45, 1.25);
+        pest.add(spot);
+      });
+
+      // 頭（+Z 正面）
+      const head = new THREE.Mesh(headGeo, headMat);
+      head.position.set(0, 0.13, 0.2);
+      head.scale.set(1.0, 0.88, 0.95);
+      head.castShadow = true;
+      head.add(createOutlineMesh(headGeo, 1.14));
+      pest.add(head);
+
+      // 小さな目
+      [-0.048, 0.048].forEach((offsetX) => {
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.position.set(offsetX, 0.165, 0.275);
+        pest.add(eye);
+      });
+
+      // 触角2本
+      [-0.042, 0.042].forEach((offsetX, idx) => {
+        const antenna = new THREE.Mesh(antennaGeo, limbMat);
+        antenna.position.set(offsetX, 0.245, 0.285);
+        antenna.rotation.x = 0.72;
+        antenna.rotation.z = idx === 0 ? 0.34 : -0.34;
+        antenna.castShadow = true;
+        pest.add(antenna);
+      });
+
+      // 脚6本（左右3本ずつ）
+      [-0.12, -0.01, 0.1].forEach((offsetZ) => {
+        [-1, 1].forEach((side) => {
+          const leg = new THREE.Mesh(legGeo, limbMat);
+          leg.position.set(side * 0.17, 0.08, offsetZ);
+          leg.rotation.z = side * 0.95;
+          leg.castShadow = true;
+          pest.add(leg);
+        });
+      });
+
+      pest.visible = false;
+      this.scene.add(pest);
+      this.pestGroups.push(pest);
+    }
+  }
+
   public update(
     deltaSeconds: number,
     move: MoveVector,
     isPaused: boolean,
     playerPosition: PlayerPosition,
     cropStage: CropGrowthStage | null = null,
-    isTimerExpired = false
+    isTimerExpired = false,
+    pests: readonly PestSnapshot[] = []
   ): void {
     if (this.disposed) return;
 
@@ -814,6 +893,34 @@ export class ThreeSceneRenderer {
 
     this.playerGroup.position.x = playerPosition.x;
     this.playerGroup.position.z = playerPosition.z;
+
+    for (let i = 0; i < this.pestGroups.length; i++) {
+      const group = this.pestGroups[i];
+      const pest = pests[i];
+      if (!pest) {
+        group.visible = false;
+        continue;
+      }
+
+      group.visible = true;
+      group.position.x = pest.x;
+      group.position.z = pest.z;
+      group.rotation.y = pest.facing;
+
+      if (pest.isEating) {
+        group.position.y = 0.14 + Math.abs(Math.sin(pest.eatPhase * 9)) * 0.045;
+        group.rotation.x = Math.sin(pest.eatPhase * 14) * 0.18;
+        group.rotation.z = 0;
+      } else if (pest.isRetreating) {
+        group.position.y = 0.03 + Math.abs(Math.sin(pest.eatPhase * 15)) * 0.06;
+        group.rotation.x = -0.08;
+        group.rotation.z = Math.sin(pest.eatPhase * 16) * 0.12;
+      } else {
+        group.position.y = 0.02 + Math.abs(Math.sin(pest.eatPhase * 11)) * 0.045;
+        group.rotation.x = 0;
+        group.rotation.z = Math.sin(pest.eatPhase * 11) * 0.06;
+      }
+    }
 
     if (!isPaused) {
       const mag = Math.hypot(move.x, move.y);

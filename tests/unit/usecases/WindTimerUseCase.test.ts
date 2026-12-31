@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { SafetyTimer } from "../../../src/domain/entities/SafetyTimer";
+import { PestRaid } from "../../../src/domain/entities/PestRaid";
 import { WindTimerUseCase } from "../../../src/usecases/WindTimerUseCase";
 
 describe("WindTimerUseCase", () => {
@@ -7,8 +8,9 @@ describe("WindTimerUseCase", () => {
     const timer = new SafetyTimer({ maxSeconds: 90, currentSeconds: 30 });
     const useCase = new WindTimerUseCase({ timer });
 
-    useCase.execute();
+    const outcome = useCase.execute();
 
+    expect(outcome).toBe("NONE");
     expect(timer.getRemainingSeconds()).toBe(90);
     expect(timer.isExpired()).toBe(false);
   });
@@ -18,9 +20,24 @@ describe("WindTimerUseCase", () => {
     const useCase = new WindTimerUseCase({ timer });
 
     expect(timer.isExpired()).toBe(true);
-    useCase.execute();
+    const outcome = useCase.execute();
 
+    expect(outcome).toBe("NONE");
     expect(timer.getRemainingSeconds()).toBe(90);
     expect(timer.isExpired()).toBe(false);
+  });
+
+  it("害虫の襲来中に巻き直すと追い返しを返し、タイマーを最大秒数まで回復する", () => {
+    const timer = new SafetyTimer({ maxSeconds: 90, currentSeconds: 0 });
+    const pestRaid = new PestRaid();
+    pestRaid.start("plot-1", { x: -4.0, z: 0.65 });
+    const useCase = new WindTimerUseCase({ timer, pestRaid });
+
+    const outcome = useCase.execute();
+
+    expect(outcome).toBe("REPELLED");
+    expect(timer.getRemainingSeconds()).toBe(90);
+    expect(timer.isExpired()).toBe(false);
+    expect(pestRaid.isRetreating()).toBe(true);
   });
 });

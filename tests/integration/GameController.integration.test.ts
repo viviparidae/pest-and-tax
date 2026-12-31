@@ -8,6 +8,11 @@ import { VillageTax } from "../../src/domain/entities/VillageTax";
 import { VillagerNpc } from "../../src/domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../../src/domain/entities/ScavengeSpot";
 import { CropGrowthStage, CropType } from "../../src/domain/entities/Crop";
+import {
+  PEST_COUNT,
+  PEST_GRACE_SECONDS,
+  PEST_RETREAT_SECONDS
+} from "../../src/domain/entities/PestRaid";
 
 describe("GameController Integration", () => {
   let controller: GameController;
@@ -312,11 +317,15 @@ describe("GameController Integration", () => {
     controller.onTick(2.5);
     expect(controller.getHUDViewModel().feedbackMessage).toBeNull();
 
-    // タイマーを0秒まで進めて切れ状態にする（作物は全損）
+    // タイマーを0秒まで進めて切れ状態にする（猶予中はまだ作物が残っている）
     controller.onTick(90);
     expect(controller.getHUDViewModel().isExpired).toBe(true);
     expect(controller.getHUDViewModel().timerDisplay).toBe("00:00");
     expect(controller.getHUDViewModel().gaugePercent).toBe(0);
+    expect(field.getCropCount()).toBe(1);
+
+    // 猶予時間を過ぎると作物が全滅する
+    controller.onTick(PEST_GRACE_SECONDS);
     expect(field.getCropCount()).toBe(0);
 
     // 切れている間も防衛設備のそばでは「ぜんまいを巻く」が有効
@@ -377,5 +386,62 @@ describe("GameController Integration", () => {
       label: "まく",
       disabled: false
     });
+  });
+
+  it("猶予内にぜんまいを巻き直すと害虫を追い返して作物を守れ、過ぎると全滅して去る", () => {
+    expect(controller.onPlantAndWater("plot-1", CropType.BASIC_TURNIP)).toBe(true);
+
+    // タイマー稼働中は害虫が出ない
+    controller.onTick(89);
+    expect(controller.getPestSnapshots()).toHaveLength(0);
+    expect(controller.getHUDViewModel().pestRaid?.phase).toBe("IDLE");
+
+    // 切れた直後: 害虫が3匹現れ、猶予中は作物がまだ生きている
+    controller.onTick(1);
+    expect(controller.getHUDViewModel().isExpired).toBe(true);
+    expect(controller.getPestSnapshots()).toHaveLength(PEST_COUNT);
+    expect(controller.getHUDViewModel().pestRaid?.cropsDestroyed).toBe(false);
+    expect(field.getCropCount()).toBe(1);
+
+    // 6秒経過: 畑に着いて食べ始めているが、まだ猶予内
+    controller.onTick(6);
+    expect(controller.getHUDViewModel().pestRaid?.phase).toBe("EATING");
+    expect(field.getCropCount()).toBe(1);
+
+    // 猶予内に防衛設備で巻き直すと追い返して作物が無事
+    controller.onMove({ x: 0, y: -1 }, 1.48);
+    controller.onMove({ x: -1, y: 0 }, 0.35);
+    expect(controller.onMainAction()).toBe(true);
+    expect(controller.getHUDViewModel().isExpired).toBe(false);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("01:30");
+    expect(controller.getHUDViewModel().feedbackMessage).toBe("害虫を追い返した");
+    expect(controller.getHUDViewModel().pestRaid?.phase).toBe("RETREATING");
+    expect(field.getCropCount()).toBe(1);
+
+    // 時間が進むと追い返された害虫は逃げて消える
+    controller.onTick(PEST_RETREAT_SECONDS);
+    expect(controller.getPestSnapshots()).toHaveLength(0);
+    expect(controller.getHUDViewModel().pestRaid?.phase).toBe("IDLE");
+    expect(field.getCropCount()).toBe(1);
+
+    // 再びタイマー切れにして猶予15秒を放置すると全滅して害虫は去る
+    controller.onTick(90);
+    expect(controller.getPestSnapshots()).toHaveLength(PEST_COUNT);
+    expect(field.getCropCount()).toBe(1);
+
+    controller.onTick(PEST_GRACE_SECONDS);
+    expect(field.getCropCount()).toBe(0);
+    expect(controller.getHUDViewModel().pestRaid?.cropsDestroyed).toBe(true);
+    expect(controller.getHUDViewModel().pestRaid?.hadCropsOnDevastation).toBe(true);
+    expect(controller.getHUDViewModel().pestRaid?.phase).toBe("RETREATING");
+
+    controller.onTick(PEST_RETREAT_SECONDS);
+    expect(controller.getPestSnapshots()).toHaveLength(0);
+
+    // 全滅後に巻き直すと通常状態に戻る
+    expect(controller.onMainAction()).toBe(true);
+    expect(controller.getHUDViewModel().isExpired).toBe(false);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("01:30");
+    expect(controller.getHUDViewModel().feedbackMessage).toBe("ぜんまいを巻いた");
   });
 });
