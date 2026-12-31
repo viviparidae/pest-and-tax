@@ -14,12 +14,17 @@ export function App({ controller }: AppProps) {
   const inputRef = useRef<InputAdapter | null>(null);
   const [hud, setHud] = useState<HUDViewModel>(() => controller.getHUDViewModel());
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mvpClearBannerVisible, setMvpClearBannerVisible] = useState(false);
 
   const toggleMenuOrCloseDialogue = useCallback(() => {
     const current = controller.getHUDViewModel();
     if (current.activeDialogue) {
       controller.onFinishDialogue();
-      setHud(controller.getHUDViewModel());
+      const nextHud = controller.getHUDViewModel();
+      if (!current.mvpCleared && nextHud.mvpCleared) {
+        setMvpClearBannerVisible(true);
+      }
+      setHud(nextHud);
       return;
     }
 
@@ -30,8 +35,13 @@ export function App({ controller }: AppProps) {
   }, [controller]);
 
   const handleMainAction = useCallback(() => {
+    const current = controller.getHUDViewModel();
     controller.onMainAction();
-    setHud(controller.getHUDViewModel());
+    const nextHud = controller.getHUDViewModel();
+    if (!current.mvpCleared && nextHud.mvpCleared) {
+      setMvpClearBannerVisible(true);
+    }
+    setHud(nextHud);
   }, [controller]);
 
   useEffect(() => {
@@ -148,9 +158,22 @@ export function App({ controller }: AppProps) {
           </div>
         )}
 
-        {!hud.isExpired && !menuOpen && !hud.activeDialogue && statusMessage && (
-          <div className="status-banner info" role="status" aria-live="polite">
-            {statusMessage}
+        {!hud.isExpired &&
+          !menuOpen &&
+          !hud.activeDialogue &&
+          !hud.mvpCleared &&
+          statusMessage && (
+            <div className="status-banner info" role="status" aria-live="polite">
+              {statusMessage}
+            </div>
+          )}
+
+        {mvpClearBannerVisible && !hud.activeDialogue && (
+          <div className="status-banner success" role="status">
+            <span>MVPクリア！</span>
+            <button type="button" onClick={() => setMvpClearBannerVisible(false)}>
+              とじる
+            </button>
           </div>
         )}
 
@@ -159,7 +182,9 @@ export function App({ controller }: AppProps) {
             <div className="dialog-card">
               <h2>{hud.activeDialogue.name}</h2>
               <p>{hud.activeDialogue.message}</p>
-              <p className="dialog-quest">頼み事: {hud.activeDialogue.quest}</p>
+              {hud.activeDialogue.quest && (
+                <p className="dialog-quest">頼み事: {hud.activeDialogue.quest}</p>
+              )}
               <button
                 type="button"
                 className="dialog-close-btn"

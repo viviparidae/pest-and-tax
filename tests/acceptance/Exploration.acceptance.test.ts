@@ -19,8 +19,9 @@ describe("US-EXPL-01：対岸エリアの探索と住民NPCの遭遇（MVPゴー
     npc = new VillagerNpc({
       id: "npc-inventor",
       name: "変わり者の発明家 ポロン",
-      message: "おお、橋を直して渡ってきてくれたんじゃな！実はハタケの害虫を自動で追い払う珍発明を作りたいんじゃが...",
-      questTitle: "新型カカシの設計図集め"
+      message:
+        "おお、橋を直してくれたのか！\n納めものまでしてくれて、本当にありがとう。\nこれで向こう岸へも安心して渡れるのう。\n畑の害虫には、ぜんまいの装置が頼りじゃ。\n次はもっと役立つ発明を考えたいものじゃな。",
+      questTitle: ""
     });
 
     exploreUseCase = new ExploreUseCase({ tax, timer, player, npc });
@@ -45,7 +46,7 @@ describe("US-EXPL-01：対岸エリアの探索と住民NPCの遭遇（MVPゴー
       expect(crossResult.reason).toContain("Safety timer expired");
     });
 
-    it("橋を渡って対岸エリアへ移動し住民NPCに話しかけると会話が発生しMVPクリア状態となる", () => {
+    it("会話を終えるとMVPクリアになり、再度話すと短い会話になる", () => {
       // 【前提】壊れた橋が修復され通行可能であり、安心タイマーが残り時間ゼロになっていない
       expect(tax.isBridgeOpened()).toBe(true);
       expect(timer.isExpired()).toBe(false);
@@ -57,18 +58,30 @@ describe("US-EXPL-01：対岸エリアの探索と住民NPCの遭遇（MVPゴー
 
       const talkResult = exploreUseCase.talkToVillager();
 
-      // 【ならば】住民NPCとの会話イベントが発生し、コミカルな頼み事が提示されMVPクリア達成が記録される
+      // 【ならば】住民NPCとの会話が発生し、会話中はまだMVPクリアにならない
       expect(talkResult.success).toBe(true);
       expect(talkResult.event?.name).toBe("変わり者の発明家 ポロン");
-      expect(talkResult.event?.quest).toBe("新型カカシの設計図集め");
-      expect(talkResult.mvpCleared).toBe(true);
+      expect(talkResult.event?.message.split("\n")).toHaveLength(5);
+      expect(talkResult.mvpCleared).toBe(false);
+      expect(exploreUseCase.isMvpCleared()).toBe(false);
 
       // 会話中はタイマーが一時停止していること (AC-UI-02)
       expect(timer.isPaused()).toBe(true);
 
-      // 会話終了でタイマー再開
+      // 【もし】会話を終える
       exploreUseCase.finishDialogue();
+
+      // 【ならば】MVPクリアになり、タイマーが再開する
+      expect(exploreUseCase.isMvpCleared()).toBe(true);
       expect(timer.isPaused()).toBe(false);
+
+      // クリア後の再会話では短い一言になり、クリア達成を繰り返さない
+      const repeatTalk = exploreUseCase.talkToVillager();
+      expect(repeatTalk.success).toBe(true);
+      expect(repeatTalk.event?.message.split("\n")).toHaveLength(1);
+      expect(repeatTalk.mvpCleared).toBe(true);
+      exploreUseCase.finishDialogue();
+      expect(exploreUseCase.isMvpCleared()).toBe(true);
     });
   });
 });

@@ -19,8 +19,8 @@ const npc = new VillagerNpc({
   id: "npc-inventor",
   name: "変わり者の発明家 ポロン",
   message:
-    "おお！橋を直して渡ってきてくれたんじゃな！ハタケの害虫を追い払う珍発明を手伝っておくれ！",
-  questTitle: "新型カカシの設計図集め"
+    "おお、橋を直してくれたのか！\n納めものまでしてくれて、本当にありがとう。\nこれで向こう岸へも安心して渡れるのう。\n畑の害虫には、ぜんまいの装置が頼りじゃ。\n次はもっと役立つ発明を考えたいものじゃな。",
+  questTitle: ""
 });
 
 const controller = new GameController({

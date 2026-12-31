@@ -4,6 +4,8 @@ import { Player } from "../domain/entities/Player";
 import { VillagerNpc } from "../domain/entities/VillagerNpc";
 import { ScavengeSpot } from "../domain/entities/ScavengeSpot";
 
+const REPEAT_DIALOGUE_MESSAGE = "次はどんな仕掛けを作ろうかのう。";
+
 export interface ExploreUseCaseDependencies {
   tax: VillageTax;
   timer: SafetyTimer;
@@ -42,6 +44,7 @@ export class ExploreUseCase {
   private npc: VillagerNpc;
   private currentArea: string;
   private mvpCleared: boolean;
+  private firstDialoguePendingClear: boolean;
 
   constructor(deps: ExploreUseCaseDependencies) {
     this.tax = deps.tax;
@@ -50,6 +53,7 @@ export class ExploreUseCase {
     this.npc = deps.npc;
     this.currentArea = "FARM_VILLAGE";
     this.mvpCleared = false;
+    this.firstDialoguePendingClear = false;
   }
 
   public crossBridge(): CrossBridgeResult {
@@ -69,23 +73,32 @@ export class ExploreUseCase {
       return { success: false, mvpCleared: false, reason: "Not in opposite bank area" };
     }
 
+    const isFirstConversation = !this.npc.hasInteracted();
+    const message = isFirstConversation
+      ? this.npc.getMessage()
+      : REPEAT_DIALOGUE_MESSAGE;
+
     // 会話中はタイマー一時停止 (AC-UI-02)
     this.timer.pause();
     this.npc.markInteracted();
-    this.mvpCleared = true;
+    this.firstDialoguePendingClear = isFirstConversation && !this.mvpCleared;
 
     return {
       success: true,
       event: {
         name: this.npc.getName(),
-        message: this.npc.getMessage(),
+        message,
         quest: this.npc.getQuestTitle()
       },
-      mvpCleared: true
+      mvpCleared: this.mvpCleared
     };
   }
 
   public finishDialogue(): void {
+    if (this.firstDialoguePendingClear) {
+      this.mvpCleared = true;
+      this.firstDialoguePendingClear = false;
+    }
     this.timer.resume();
   }
 

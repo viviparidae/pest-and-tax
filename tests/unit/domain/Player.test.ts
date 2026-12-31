@@ -4,6 +4,7 @@ import {
   ACTIVE_FARM_PLOT,
   DEFENSE_FACILITY_BOX,
   SHIPPING_CRATE_BOXES,
+  VILLAGER_NPC_BOX,
   isNearDefenseFacility,
   isNearFarmPlot,
   isNearShippingCrate,
@@ -114,6 +115,18 @@ describe("Player (Domain Entity)", () => {
       expect(
         resolveNearestInteractable({ x: 10, z: 10 }, plot, crates, 1.1, 1.1, defense, 1.1)
       ).toBeNull();
+    });
+
+    it("ポロンと他の対象が近いときは最も近い対象を優先する", () => {
+      const nearNpc = { x: VILLAGER_NPC_BOX.x, z: VILLAGER_NPC_BOX.z };
+
+      expect(resolveNearestInteractable(nearNpc)).toBe("VILLAGER");
+      expect(
+        resolveNearestInteractable(
+          { x: VILLAGER_NPC_BOX.x + 0.8, z: VILLAGER_NPC_BOX.z },
+          { x: VILLAGER_NPC_BOX.x + 0.2, z: VILLAGER_NPC_BOX.z, halfWidth: 0.2, halfDepth: 0.2, rotation: 0 }
+        )
+      ).toBe("FARM_PLOT");
     });
   });
 

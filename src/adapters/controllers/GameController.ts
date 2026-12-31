@@ -79,8 +79,9 @@ export class GameController {
     this.npc = props.npc ?? new VillagerNpc({
       id: "npc-inventor",
       name: "変わり者の発明家 ポロン",
-      message: "おお！橋を直して渡ってきてくれたんじゃな！実は珍発明を作りたいんじゃ...",
-      questTitle: "新型カカシの設計図集め"
+      message:
+        "おお、橋を直してくれたのか！\n納めものまでしてくれて、本当にありがとう。\nこれで向こう岸へも安心して渡れるのう。\n畑の害虫には、ぜんまいの装置が頼りじゃ。\n次はもっと役立つ発明を考えたいものじゃな。",
+      questTitle: ""
     });
     this.pestRaid = props.pestRaid ?? new PestRaid();
 
@@ -208,6 +209,10 @@ export class GameController {
 
     if (target === "SHIPPING_CRATE") {
       return this.onShipAll() > 0;
+    }
+
+    if (target === "VILLAGER") {
+      return this.onTalkToNpc();
     }
 
     if (target === "TAX_BOX") {

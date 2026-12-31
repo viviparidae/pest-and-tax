@@ -19,6 +19,7 @@ export type MainActionType =
   | "SHIP"
   | "TAX"
   | "WIND"
+  | "TALK"
   | "CLOSE_DIALOGUE";
 
 export interface MainActionViewModel {
@@ -107,6 +108,10 @@ export class HUDPresenter {
         tax !== undefined &&
         tax.getAccumulatedAmount() < tax.getTargetAmount();
       return { type: "TAX", label: "納税する", disabled: !canPay };
+    }
+
+    if (target === "VILLAGER") {
+      return { type: "TALK", label: "はなす", disabled: false };
     }
 
     if (target === "DEFENSE_FACILITY") {

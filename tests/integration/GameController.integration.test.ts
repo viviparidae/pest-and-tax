@@ -33,8 +33,9 @@ describe("GameController Integration", () => {
     npc = new VillagerNpc({
       id: "npc-1",
       name: "ポロン",
-      message: "助けておくれ！",
-      questTitle: "ネジ集め"
+      message:
+        "おお、橋を直してくれたのか！\n納めものまでしてくれて、本当にありがとう。\nこれで向こう岸へも安心して渡れるのう。\n畑の害虫には、ぜんまいの装置が頼りじゃ。\n次はもっと役立つ発明を考えたいものじゃな。",
+      questTitle: ""
     });
 
     controller = new GameController({ timer, field, defense, player, tax, npc });
@@ -74,7 +75,7 @@ describe("GameController Integration", () => {
     // 6. NPCと対話
     const talked = controller.onTalkToNpc();
     expect(talked).toBe(true);
-    expect(controller.getHUDViewModel().mvpCleared).toBe(true);
+    expect(controller.getHUDViewModel().mvpCleared).toBe(false);
     expect(controller.getHUDViewModel().activeDialogue?.name).toBe("ポロン");
     expect(controller.getHUDViewModel().isPaused).toBe(true); // 会話中は一時停止
 
@@ -88,6 +89,50 @@ describe("GameController Integration", () => {
     const scavenged = controller.onScavenge(spot);
     expect(scavenged).toBe(true);
     expect(player.getItemCount("scrap")).toBe(1);
+  });
+
+  it("ポロンの近くで話し、会話中は害虫も止まり、会話終了後は一度だけクリア表示状態になる", () => {
+    player = new Player({
+      initialPosition: {
+        x: 0.55,
+        z: -7
+      }
+    });
+    tax = new VillageTax({ targetAmount: 500, accumulatedAmount: 500 });
+    controller = new GameController({ timer, field, defense, player, tax, npc });
+    expect(controller.getHUDViewModel().mainAction?.type).not.toBe("TALK");
+
+    controller.onMove({ x: 0, y: -1 }, 1.7);
+    expect(controller.getHUDViewModel().currentArea).toBe("OPPOSITE_BANK");
+
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "TALK",
+      label: "はなす",
+      disabled: false
+    });
+    expect(controller.onMainAction()).toBe(true);
+    const firstDialogue = controller.getHUDViewModel().activeDialogue;
+    expect(firstDialogue?.message.split("\n")).toHaveLength(5);
+    expect(controller.getHUDViewModel().isPaused).toBe(true);
+
+    const pestsDuringDialogue = controller.getPestSnapshots();
+    const timerDuringDialogue = timer.getRemainingSeconds();
+    controller.onTick(10);
+    expect(controller.getPestSnapshots()).toEqual(pestsDuringDialogue);
+    expect(timer.getRemainingSeconds()).toBe(timerDuringDialogue);
+    expect(controller.getHUDViewModel().mvpCleared).toBe(false);
+
+    expect(controller.onMainAction()).toBe(true);
+    expect(controller.getHUDViewModel().mvpCleared).toBe(true);
+    expect(controller.getHUDViewModel().activeDialogue).toBeNull();
+    expect(controller.getHUDViewModel().isPaused).toBe(false);
+
+    expect(controller.onMainAction()).toBe(true);
+    const repeatDialogue = controller.getHUDViewModel().activeDialogue;
+    expect(repeatDialogue?.message.split("\n")).toHaveLength(1);
+    expect(controller.getHUDViewModel().mvpCleared).toBe(true);
+    expect(controller.onMainAction()).toBe(true);
+    expect(controller.getHUDViewModel().mvpCleared).toBe(true);
   });
 
   it("納税箱で所持金を分納し、目標額を超えずに橋を開通できる", () => {

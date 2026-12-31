@@ -181,6 +181,23 @@ body,
   color: #262936;
 }
 
+.status-banner.success {
+  background: #e5f3d9;
+  color: #284e2e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.status-banner.success button {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
 .overlay-dialog {
   position: absolute;
   inset: 0;
@@ -209,6 +226,7 @@ body,
   margin: 0 0 10px;
   font-size: 13px;
   line-height: 1.5;
+  white-space: pre-line;
 }
 
 .dialog-quest {

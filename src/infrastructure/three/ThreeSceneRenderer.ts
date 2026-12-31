@@ -15,6 +15,7 @@ import {
   RIVER_CENTER,
   SHIPPING_CRATE_BOXES,
   TAX_BOX,
+  VILLAGER_NPC_BOX,
   type CollisionBox
 } from "../../domain/WorldCollision";
 import {
@@ -217,6 +218,7 @@ export class ThreeSceneRenderer {
     this.scene.add(sea);
 
     this.setupRiverAndBridge(gradientMap);
+    this.setupVillager(gradientMap);
 
     // 畑4区画（うねの入った土盛り）
     const soilTex = this.trackTexture(createSoilTexture());
@@ -807,6 +809,64 @@ export class ThreeSceneRenderer {
     bridge.add(repairedPlanks);
     this.bridgeRepairGroup = repairedPlanks;
     this.scene.add(bridge);
+  }
+
+  private setupVillager(gradientMap: THREE.DataTexture): void {
+    const group = new THREE.Group();
+    group.position.set(VILLAGER_NPC_BOX.x, 0, VILLAGER_NPC_BOX.z);
+
+    const workwear = new THREE.MeshToonMaterial({ color: 0x777b68, gradientMap });
+    const trousers = new THREE.MeshToonMaterial({ color: 0x5e625e, gradientMap });
+    const skin = new THREE.MeshToonMaterial({ color: 0xe0b88f, gradientMap });
+    const hair = new THREE.MeshToonMaterial({ color: 0xaaa99c, gradientMap });
+    const glasses = new THREE.MeshToonMaterial({ color: 0x393a37, gradientMap });
+
+    const torsoGeo = new THREE.BoxGeometry(0.42, 0.46, 0.27);
+    const torso = new THREE.Mesh(torsoGeo, workwear);
+    torso.position.y = 0.55;
+    torso.castShadow = true;
+    torso.add(createOutlineMesh(torsoGeo, 1.06));
+    group.add(torso);
+
+    const legGeo = new THREE.BoxGeometry(0.16, 0.34, 0.19);
+    [-0.11, 0.11].forEach((x) => {
+      const leg = new THREE.Mesh(legGeo, trousers);
+      leg.position.set(x, 0.17, 0);
+      leg.castShadow = true;
+      leg.add(createOutlineMesh(legGeo, 1.05));
+      group.add(leg);
+    });
+
+    const headGeo = new THREE.SphereGeometry(0.22, 12, 10);
+    const head = new THREE.Mesh(headGeo, skin);
+    head.position.set(0, 1.0, 0.015);
+    head.scale.set(0.9, 1.0, 0.86);
+    head.castShadow = true;
+    head.add(createOutlineMesh(headGeo, 1.05));
+    group.add(head);
+
+    const hairGeo = new THREE.SphereGeometry(0.2, 12, 8);
+    const hairCap = new THREE.Mesh(hairGeo, hair);
+    hairCap.position.set(0, 1.14, -0.01);
+    hairCap.scale.set(1.08, 0.62, 0.92);
+    hairCap.castShadow = true;
+    hairCap.add(createOutlineMesh(hairGeo, 1.05));
+    group.add(hairCap);
+
+    const lensGeo = new THREE.TorusGeometry(0.082, 0.014, 6, 12);
+    [-0.09, 0.09].forEach((x) => {
+      const lens = new THREE.Mesh(lensGeo, glasses);
+      lens.position.set(x, 1.02, 0.19);
+      group.add(lens);
+    });
+    const bridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.018, 0.018),
+      glasses
+    );
+    bridge.position.set(0, 1.02, 0.19);
+    group.add(bridge);
+
+    this.scene.add(group);
   }
 
   private setupDefenseFacility(

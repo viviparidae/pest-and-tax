@@ -29,12 +29,14 @@ export const FARM_INTERACT_DISTANCE = 1.1;
 export const SHIPPING_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
 export const DEFENSE_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
 export const TAX_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
+export const NPC_INTERACT_DISTANCE = FARM_INTERACT_DISTANCE;
 
 export type InteractableTarget =
   | "FARM_PLOT"
   | "SHIPPING_CRATE"
   | "DEFENSE_FACILITY"
   | "TAX_BOX"
+  | "VILLAGER"
   | null;
 
 export const FARM_PLOT_BOXES: readonly FarmPlotDefinition[] = [
@@ -68,6 +70,14 @@ export const TAX_BOX: CollisionBox = {
   rotation: -0.1
 };
 
+export const VILLAGER_NPC_BOX: CollisionBox = {
+  x: 0.55,
+  z: -14.1,
+  halfWidth: 0.28,
+  halfDepth: 0.28,
+  rotation: 0
+};
+
 export const RIVER_CENTER: WorldPosition = { x: -0.2, z: -11.2 };
 export const BROKEN_BRIDGE_BOX: CollisionBox = {
   ...RIVER_CENTER,
@@ -86,6 +96,7 @@ export const WORLD_COLLISION_BOXES: readonly CollisionBox[] = [
   ...SHIPPING_CRATE_BOXES,
   DEFENSE_FACILITY_BOX,
   TAX_BOX,
+  VILLAGER_NPC_BOX,
   ...RIVER_BANK_COLLISION_BOXES,
   BROKEN_BRIDGE_BOX,
   { x: 5.7, z: -6.5, halfWidth: 2.24, halfDepth: 1.92, rotation: -0.1 },
@@ -172,7 +183,9 @@ export function resolveNearestInteractable(
   defense: CollisionBox = DEFENSE_FACILITY_BOX,
   defenseMaxDistance = DEFENSE_INTERACT_DISTANCE,
   taxBox: CollisionBox = TAX_BOX,
-  taxMaxDistance = TAX_INTERACT_DISTANCE
+  taxMaxDistance = TAX_INTERACT_DISTANCE,
+  villager: CollisionBox = VILLAGER_NPC_BOX,
+  villagerMaxDistance = NPC_INTERACT_DISTANCE
 ): InteractableTarget {
   const nearestPlot = resolveNearestFarmPlot(position);
   const plotDistance = plot
@@ -184,13 +197,15 @@ export function resolveNearestInteractable(
     { target: "FARM_PLOT", distance: plotDistance },
     { target: "SHIPPING_CRATE", distance: distanceToCollisionBoxes(position, crates) },
     { target: "DEFENSE_FACILITY", distance: distanceToCollisionBox(position, defense) },
-    { target: "TAX_BOX", distance: distanceToCollisionBox(position, taxBox) }
+    { target: "TAX_BOX", distance: distanceToCollisionBox(position, taxBox) },
+    { target: "VILLAGER", distance: distanceToCollisionBox(position, villager) }
   ];
   const maxDistances: Record<Exclude<InteractableTarget, null>, number> = {
     FARM_PLOT: plotMaxDistance,
     SHIPPING_CRATE: crateMaxDistance,
     DEFENSE_FACILITY: defenseMaxDistance,
-    TAX_BOX: taxMaxDistance
+    TAX_BOX: taxMaxDistance,
+    VILLAGER: villagerMaxDistance
   };
 
   let nearest: Exclude<InteractableTarget, null> | null = null;
