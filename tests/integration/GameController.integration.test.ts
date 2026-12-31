@@ -251,4 +251,131 @@ describe("GameController Integration", () => {
     expect(controller.onMainAction()).toBe(false);
     expect(player.getItemCount("turnip")).toBe(1);
   });
+
+  it("防衛設備のそばでぜんまいボタンに切り替わり、満タン以外やタイマー切れから巻き直して通常状態に戻せる", () => {
+    // 先に作物を1つ植えておく
+    expect(controller.onPlantAndWater("plot-1", CropType.BASIC_TURNIP)).toBe(true);
+    expect(field.getCropCount()).toBe(1);
+
+    // 初期位置（防衛設備から離れている）では無効
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+
+    // 防衛設備（x=-2.6, z=-4.0）の右脇へ移動
+    controller.onMove({ x: 0, y: -1 }, 1.48);
+    controller.onMove({ x: -1, y: 0 }, 0.35);
+
+    // 満タン時は無効表示で巻けない
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "WIND",
+      label: "ぜんまいを巻く",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    expect(controller.getHUDViewModel().feedbackMessage).toBeNull();
+
+    // 30秒経過して満タンでなくなると有効になる
+    controller.onTick(30);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("01:00");
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "WIND",
+      label: "ぜんまいを巻く",
+      disabled: false
+    });
+
+    // 一時停止中は無効で巻けない
+    controller.onTogglePause();
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("01:00");
+    controller.onTogglePause();
+
+    // ぜんまいを巻くと全回復し、フィードバックバナーが出る
+    expect(controller.onMainAction()).toBe(true);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("01:30");
+    expect(controller.getHUDViewModel().gaugePercent).toBe(100);
+    expect(controller.getHUDViewModel().feedbackMessage).toBe("ぜんまいを巻いた");
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "WIND",
+      label: "ぜんまいを巻く",
+      disabled: true
+    });
+
+    // 2.5秒経過でフィードバックバナーが消える
+    controller.onTick(2.5);
+    expect(controller.getHUDViewModel().feedbackMessage).toBeNull();
+
+    // タイマーを0秒まで進めて切れ状態にする（作物は全損）
+    controller.onTick(90);
+    expect(controller.getHUDViewModel().isExpired).toBe(true);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("00:00");
+    expect(controller.getHUDViewModel().gaugePercent).toBe(0);
+    expect(field.getCropCount()).toBe(0);
+
+    // 切れている間も防衛設備のそばでは「ぜんまいを巻く」が有効
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "WIND",
+      label: "ぜんまいを巻く",
+      disabled: false
+    });
+
+    // 防衛設備から離れて畑のそばに行っても、切れている間は無効のまま
+    controller.onMove({ x: 1, y: 0 }, 0.35);
+    controller.onMove({ x: 0, y: 1 }, 1.48);
+    controller.onMove({ x: -1, y: -0.5 }, 0.6);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+
+    // 樹脂コンテナのそばでも、切れている間は無効のまま
+    player.addItem("turnip", 1);
+    controller.onMove({ x: 1, y: 0.5 }, 0.6);
+    controller.onMove({ x: 1, y: -0.8 }, 0.8);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "NONE",
+      label: "たいき",
+      disabled: true
+    });
+    expect(controller.onMainAction()).toBe(false);
+
+    // 防衛設備に戻って巻き直すと通常状態に戻る
+    const pos = controller.getPlayerPosition();
+    controller.onMove({ x: -1, y: 0 }, (pos.x - -1.47) / 4.2);
+    controller.onMove({ x: 0, y: -1 }, (pos.z - -4.0) / 4.2);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "WIND",
+      label: "ぜんまいを巻く",
+      disabled: false
+    });
+    expect(controller.onMainAction()).toBe(true);
+    expect(controller.getHUDViewModel().isExpired).toBe(false);
+    expect(controller.getHUDViewModel().timerDisplay).toBe("01:30");
+    expect(controller.getHUDViewModel().gaugePercent).toBe(100);
+    expect(controller.getHUDViewModel().feedbackMessage).toBe("ぜんまいを巻いた");
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "WIND",
+      label: "ぜんまいを巻く",
+      disabled: true
+    });
+
+    // 回復後は畑のそばで通常どおり「まく」が有効になる
+    controller.onMove({ x: 1, y: 0 }, 0.35);
+    controller.onMove({ x: 0, y: 1 }, 1.48);
+    controller.onMove({ x: -1, y: -0.5 }, 0.6);
+    expect(controller.getHUDViewModel().mainAction).toEqual({
+      type: "PLANT",
+      label: "まく",
+      disabled: false
+    });
+  });
 });

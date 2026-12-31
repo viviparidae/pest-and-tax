@@ -4,8 +4,10 @@ import type { PlayerPosition } from "../../domain/entities/Player";
 import { CropGrowthStage } from "../../domain/entities/Crop";
 import {
   ACTIVE_FARM_PLOT_ID,
+  DEFENSE_FACILITY_BOX,
   FARM_PLOT_BOXES,
-  SHIPPING_CRATE_BOXES
+  SHIPPING_CRATE_BOXES,
+  type CollisionBox
 } from "../../domain/WorldCollision";
 import {
   createCrateSideTexture,
@@ -89,6 +91,7 @@ export class ThreeSceneRenderer {
   private camera: THREE.PerspectiveCamera;
   private resizeObserver: ResizeObserver;
   private playerGroup: THREE.Group;
+  private defenseKeyGroup: THREE.Group | null = null;
   private cropStageGroups: Partial<Record<CropGrowthStage, THREE.Group>> = {};
   private activeCropStage: CropGrowthStage | null = null;
   private harvestBobPhase = 0;
@@ -257,6 +260,9 @@ export class ThreeSceneRenderer {
       crate.add(createOutlineMesh(crateGeo, 1.05));
       this.scene.add(crate);
     });
+
+    // 防衛設備（シンプルなぜんまい塔・落ち着いた配色）
+    this.setupDefenseFacility(DEFENSE_FACILITY_BOX, gradientMap);
 
     // 住宅2軒（切り妻屋根＋軒の出＋窓・玄関＋落ち着いた彩度）
     this.addHouse({
@@ -685,14 +691,102 @@ export class ThreeSceneRenderer {
     this.cropStageGroups[CropGrowthStage.HARVESTABLE] = harvestGroup;
   }
 
+  private setupDefenseFacility(
+    box: CollisionBox,
+    gradientMap: THREE.DataTexture
+  ): void {
+    const group = new THREE.Group();
+    group.position.set(box.x, 0, box.z);
+    group.rotation.y = box.rotation;
+
+    // 台座（コンクリート調）
+    const baseHeight = 0.24;
+    const baseGeo = new THREE.BoxGeometry(
+      box.halfWidth * 2,
+      baseHeight,
+      box.halfDepth * 2
+    );
+    const baseMat = new THREE.MeshToonMaterial({
+      color: 0xa39f95,
+      gradientMap
+    });
+    const base = new THREE.Mesh(baseGeo, baseMat);
+    base.position.y = baseHeight / 2;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    base.add(createOutlineMesh(baseGeo, 1.05));
+    group.add(base);
+
+    // 塔本体（落ち着いた灰緑）
+    const bodyHeight = 1.1;
+    const bodyGeo = new THREE.CylinderGeometry(0.27, 0.34, bodyHeight, 8);
+    const bodyMat = new THREE.MeshToonMaterial({
+      color: 0x72827c,
+      gradientMap
+    });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = baseHeight + bodyHeight / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.add(createOutlineMesh(bodyGeo, 1.06));
+    group.add(body);
+
+    // 屋根キャップ（住宅と揃えた濃い瓦色）
+    const roofHeight = 0.3;
+    const roofGeo = new THREE.ConeGeometry(0.38, roofHeight, 8);
+    const roofMat = new THREE.MeshToonMaterial({
+      color: 0x585c66,
+      gradientMap
+    });
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = baseHeight + bodyHeight + roofHeight / 2 - 0.04;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    roof.add(createOutlineMesh(roofGeo, 1.06));
+    group.add(roof);
+
+    // ぜんまいキー（落ち着いた真鍮色）
+    const keyGroup = new THREE.Group();
+    keyGroup.position.y = baseHeight + bodyHeight + roofHeight - 0.02;
+    const keyMat = new THREE.MeshToonMaterial({
+      color: 0xc29b57,
+      gradientMap
+    });
+
+    const shaftGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8);
+    const shaft = new THREE.Mesh(shaftGeo, keyMat);
+    shaft.position.y = 0.14;
+    shaft.castShadow = true;
+    shaft.add(createOutlineMesh(shaftGeo, 1.14));
+    keyGroup.add(shaft);
+
+    const loopGeo = new THREE.TorusGeometry(0.14, 0.042, 8, 16);
+    [-0.15, 0.15].forEach((offsetX) => {
+      const loop = new THREE.Mesh(loopGeo, keyMat);
+      loop.position.set(offsetX, 0.36, 0);
+      loop.castShadow = true;
+      loop.add(createOutlineMesh(loopGeo, 1.14));
+      keyGroup.add(loop);
+    });
+
+    group.add(keyGroup);
+    this.defenseKeyGroup = keyGroup;
+    this.scene.add(group);
+  }
+
   public update(
     deltaSeconds: number,
     move: MoveVector,
     isPaused: boolean,
     playerPosition: PlayerPosition,
-    cropStage: CropGrowthStage | null = null
+    cropStage: CropGrowthStage | null = null,
+    isTimerExpired = false
   ): void {
     if (this.disposed) return;
+
+    if (this.defenseKeyGroup && !isPaused && !isTimerExpired) {
+      this.defenseKeyGroup.rotation.y += deltaSeconds * 0.9;
+    }
 
     if (this.activeCropStage !== cropStage) {
       this.activeCropStage = cropStage;

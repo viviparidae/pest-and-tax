@@ -68,6 +68,19 @@ body,
   padding: 6px 10px;
 }
 
+.hud-timer-card.expired {
+  background: rgba(252, 232, 232, 0.94);
+  border-color: #a83232;
+}
+
+.hud-timer-card.expired .hud-timer-value {
+  color: #a83232;
+}
+
+.hud-timer-card.expired .hud-gauge-track {
+  background: #efd3d3;
+}
+
 .hud-timer-row {
   display: flex;
   align-items: center;
@@ -85,6 +98,14 @@ body,
   font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: #262936;
+}
+
+.hud-expired-badge {
+  background: #c44545;
+  color: #fffdf8;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
 }
 
 .hud-pause-badge {

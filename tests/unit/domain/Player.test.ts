@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { Player } from "../../../src/domain/entities/Player";
 import {
   ACTIVE_FARM_PLOT,
+  DEFENSE_FACILITY_BOX,
   SHIPPING_CRATE_BOXES,
+  isNearDefenseFacility,
   isNearFarmPlot,
   isNearShippingCrate,
   resolveNearestInteractable
@@ -25,7 +27,7 @@ describe("Player (Domain Entity)", () => {
       expect(player.getPosition().z).toBe(4);
     });
 
-    it("家・畑・樹脂製コンテナを通り抜けない", () => {
+    it("家・畑・樹脂製コンテナ・防衛設備を通り抜けない", () => {
       const approaches = [
         {
           initialPosition: { x: 5.7, z: -2 },
@@ -41,6 +43,11 @@ describe("Player (Domain Entity)", () => {
           initialPosition: { x: 3.4, z: 1 },
           move: { x: 0, y: -1 },
           blockedBefore: -1
+        },
+        {
+          initialPosition: { x: -2.6, z: -2.6 },
+          move: { x: 0, y: -1 },
+          blockedBefore: -3.6
         }
       ];
 
@@ -83,13 +90,30 @@ describe("Player (Domain Entity)", () => {
       expect(isNearShippingCrate({ x: 5.2, z: -1.15 }, SHIPPING_CRATE_BOXES)).toBe(true);
     });
 
-    it("畑とコンテナの両方に近いときはより近い方を優先する", () => {
+    it("防衛設備のそばだけでぜんまい巻きの近傍判定が有効になる", () => {
+      expect(isNearDefenseFacility({ x: 0, z: 2.2 }, DEFENSE_FACILITY_BOX)).toBe(false);
+      expect(isNearDefenseFacility({ x: -2.7, z: 0.65 }, DEFENSE_FACILITY_BOX)).toBe(false);
+      expect(isNearDefenseFacility({ x: -1.4, z: -4.0 }, DEFENSE_FACILITY_BOX)).toBe(true);
+      expect(isNearDefenseFacility({ x: -2.6, z: -2.8 }, DEFENSE_FACILITY_BOX)).toBe(true);
+    });
+
+    it("畑・コンテナ・防衛設備の複数が近いときはより近い方を優先する", () => {
       const plot = { x: 0, z: 0, halfWidth: 0.5, halfDepth: 0.5, rotation: 0 };
       const crates = [{ x: 2, z: 0, halfWidth: 0.5, halfDepth: 0.5, rotation: 0 }];
+      const defense = { x: 1, z: 2, halfWidth: 0.5, halfDepth: 0.5, rotation: 0 };
 
-      expect(resolveNearestInteractable({ x: 0.8, z: 0 }, plot, crates)).toBe("FARM_PLOT");
-      expect(resolveNearestInteractable({ x: 1.2, z: 0 }, plot, crates)).toBe("SHIPPING_CRATE");
-      expect(resolveNearestInteractable({ x: 10, z: 10 }, plot, crates)).toBeNull();
+      expect(
+        resolveNearestInteractable({ x: 0.8, z: 0 }, plot, crates, 1.1, 1.1, defense, 1.1)
+      ).toBe("FARM_PLOT");
+      expect(
+        resolveNearestInteractable({ x: 1.2, z: 0 }, plot, crates, 1.1, 1.1, defense, 1.1)
+      ).toBe("SHIPPING_CRATE");
+      expect(
+        resolveNearestInteractable({ x: 1, z: 1.1 }, plot, crates, 1.1, 1.1, defense, 1.1)
+      ).toBe("DEFENSE_FACILITY");
+      expect(
+        resolveNearestInteractable({ x: 10, z: 10 }, plot, crates, 1.1, 1.1, defense, 1.1)
+      ).toBeNull();
     });
   });
 

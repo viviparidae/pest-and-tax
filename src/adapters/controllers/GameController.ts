@@ -27,7 +27,14 @@ export interface GameControllerProps {
   npc?: VillagerNpc;
 }
 
-const SHIPPING_FEEDBACK_SECONDS = 2.5;
+const FEEDBACK_MESSAGE_SECONDS = 2.5;
+const WIND_FEEDBACK_MESSAGE = "ぜんまいを巻いた";
+
+interface ActiveFeedback {
+  kind: "shipping" | "wind";
+  message: string;
+  remainingSeconds: number;
+}
 
 function formatShippingMessage(result: ShippingResult): string {
   const parts: string[] = [];
@@ -56,8 +63,7 @@ export class GameController {
   private exploreUseCase: ExploreUseCase;
 
   private activeDialogue: { name: string; message: string; quest: string } | null = null;
-  private shippingMessage: string | null = null;
-  private shippingMessageRemainingSeconds = 0;
+  private activeFeedback: ActiveFeedback | null = null;
 
   constructor(props: GameControllerProps) {
     this.timer = props.timer;
@@ -91,13 +97,13 @@ export class GameController {
 
   public onTick(deltaTimeSeconds: number): void {
     this.tickUseCase.execute(deltaTimeSeconds);
-    if (!this.timer.isPaused() && this.shippingMessageRemainingSeconds > 0) {
-      this.shippingMessageRemainingSeconds = Math.max(
+    if (!this.timer.isPaused() && this.activeFeedback) {
+      this.activeFeedback.remainingSeconds = Math.max(
         0,
-        this.shippingMessageRemainingSeconds - deltaTimeSeconds
+        this.activeFeedback.remainingSeconds - deltaTimeSeconds
       );
-      if (this.shippingMessageRemainingSeconds === 0) {
-        this.shippingMessage = null;
+      if (this.activeFeedback.remainingSeconds === 0) {
+        this.activeFeedback = null;
       }
     }
   }
@@ -112,6 +118,11 @@ export class GameController {
 
   public onWind(): void {
     this.windUseCase.execute();
+    this.activeFeedback = {
+      kind: "wind",
+      message: WIND_FEEDBACK_MESSAGE,
+      remainingSeconds: FEEDBACK_MESSAGE_SECONDS
+    };
   }
 
   public onPlantAndWater(plotId: string, type: CropType, seedItemId?: string): boolean {
@@ -132,11 +143,23 @@ export class GameController {
       return true;
     }
 
-    if (this.timer.isPaused() || this.timer.isExpired()) {
+    if (this.timer.isPaused()) {
       return false;
     }
 
     const target = resolveNearestInteractable(this.player.getPosition());
+    if (target === "DEFENSE_FACILITY") {
+      if (this.timer.getRemainingSeconds() >= this.timer.getMaxSeconds()) {
+        return false;
+      }
+      this.onWind();
+      return true;
+    }
+
+    if (this.timer.isExpired()) {
+      return false;
+    }
+
     if (target === "FARM_PLOT") {
       const crop = this.field.getCrop(ACTIVE_FARM_PLOT_ID);
       if (!crop) {
@@ -160,8 +183,11 @@ export class GameController {
   public onShipAll(): number {
     const res = this.farmingUseCase.shipAll();
     if (res.count > 0) {
-      this.shippingMessage = formatShippingMessage(res);
-      this.shippingMessageRemainingSeconds = SHIPPING_FEEDBACK_SECONDS;
+      this.activeFeedback = {
+        kind: "shipping",
+        message: formatShippingMessage(res),
+        remainingSeconds: FEEDBACK_MESSAGE_SECONDS
+      };
     }
     return res.totalEarned;
   }
@@ -213,7 +239,9 @@ export class GameController {
       currentArea: this.exploreUseCase.getCurrentArea(),
       mvpCleared: this.exploreUseCase.isMvpCleared(),
       activeDialogue: this.activeDialogue,
-      shippingMessage: this.shippingMessage
+      shippingMessage:
+        this.activeFeedback?.kind === "shipping" ? this.activeFeedback.message : null,
+      feedbackMessage: this.activeFeedback?.message ?? null
     });
   }
 

@@ -71,7 +71,8 @@ export function App({ controller }: AppProps) {
         move,
         isStopped,
         controller.getPlayerPosition(),
-        latestHud.activePlot?.stage ?? null
+        latestHud.activePlot?.stage ?? null,
+        latestHud.isExpired
       );
 
       hudAccumulator += dtSeconds;
@@ -98,6 +99,7 @@ export function App({ controller }: AppProps) {
   const areaLabel = hud.currentArea === "OPPOSITE_BANK" ? "対岸" : "農園・村";
   const mainActionLabel = hud.mainAction?.label ?? (hud.activeDialogue ? "とじる" : "たいき");
   const mainActionDisabled = hud.mainAction?.disabled ?? !hud.activeDialogue;
+  const statusMessage = hud.feedbackMessage ?? hud.shippingMessage;
 
   return (
     <div className="game-shell">
@@ -105,10 +107,11 @@ export function App({ controller }: AppProps) {
         <div ref={viewportRef} className="three-canvas-mount" />
 
         <header className="hud-overlay">
-          <div className="hud-timer-card">
+          <div className={`hud-timer-card${hud.isExpired ? " expired" : ""}`}>
             <div className="hud-timer-row">
               <span className="hud-timer-label">安心タイマー</span>
               <span className="hud-timer-value">{hud.timerDisplay}</span>
+              {hud.isExpired && <span className="hud-expired-badge">切れ</span>}
               {hud.isPaused && <span className="hud-pause-badge">停止中</span>}
             </div>
             <div className="hud-gauge-track">
@@ -135,9 +138,9 @@ export function App({ controller }: AppProps) {
           </div>
         )}
 
-        {!hud.isExpired && !menuOpen && !hud.activeDialogue && hud.shippingMessage && (
+        {!hud.isExpired && !menuOpen && !hud.activeDialogue && statusMessage && (
           <div className="status-banner info" role="status" aria-live="polite">
-            {hud.shippingMessage}
+            {statusMessage}
           </div>
         )}
 

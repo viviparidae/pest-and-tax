@@ -9,7 +9,13 @@ import {
   resolveNearestInteractable
 } from "../../domain/WorldCollision";
 
-export type MainActionType = "NONE" | "PLANT" | "HARVEST" | "SHIP" | "CLOSE_DIALOGUE";
+export type MainActionType =
+  | "NONE"
+  | "PLANT"
+  | "HARVEST"
+  | "SHIP"
+  | "WIND"
+  | "CLOSE_DIALOGUE";
 
 export interface MainActionViewModel {
   type: MainActionType;
@@ -41,6 +47,7 @@ export interface HUDViewModel {
   mainAction?: MainActionViewModel;
   activePlot?: PlotVisualState;
   shippingMessage?: string | null;
+  feedbackMessage?: string | null;
 }
 
 export class HUDPresenter {
@@ -54,11 +61,18 @@ export class HUDPresenter {
       return { type: "CLOSE_DIALOGUE", label: "とじる", disabled: false };
     }
 
-    if (timer.isPaused() || timer.isExpired()) {
+    if (timer.isPaused()) {
       return { type: "NONE", label: "たいき", disabled: true };
     }
 
     const target = resolveNearestInteractable(player.getPosition());
+    if (timer.isExpired()) {
+      if (target === "DEFENSE_FACILITY") {
+        return { type: "WIND", label: "ぜんまいを巻く", disabled: false };
+      }
+      return { type: "NONE", label: "たいき", disabled: true };
+    }
+
     if (target === "FARM_PLOT") {
       const crop = field.getCrop(ACTIVE_FARM_PLOT_ID);
       if (!crop) {
@@ -78,6 +92,11 @@ export class HUDPresenter {
       return { type: "SHIP", label: "出荷する", disabled: !hasShippableCrop };
     }
 
+    if (target === "DEFENSE_FACILITY") {
+      const isFull = timer.getRemainingSeconds() >= timer.getMaxSeconds();
+      return { type: "WIND", label: "ぜんまいを巻く", disabled: isFull };
+    }
+
     return { type: "NONE", label: "たいき", disabled: true };
   }
 
@@ -92,6 +111,7 @@ export class HUDPresenter {
       mvpCleared?: boolean;
       activeDialogue?: { name: string; message: string; quest: string } | null;
       shippingMessage?: string | null;
+      feedbackMessage?: string | null;
     }
   ): HUDViewModel {
     const max = timer.getMaxSeconds();
@@ -121,7 +141,8 @@ export class HUDPresenter {
         progress: activeCrop ? activeCrop.getGrowthProgress() : 0,
         cropType: activeCrop ? activeCrop.getType() : null
       },
-      shippingMessage: extra?.shippingMessage ?? null
+      shippingMessage: extra?.shippingMessage ?? null,
+      feedbackMessage: extra?.feedbackMessage ?? extra?.shippingMessage ?? null
     };
   }
 }
