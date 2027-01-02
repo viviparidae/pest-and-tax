@@ -40,7 +40,7 @@ export function VirtualStick({ onChange }: VirtualStickProps) {
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
+    if (pointerIdRef.current !== null) return;
     pointerIdRef.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     updateFromClientPoint(e.clientX, e.clientY);
@@ -69,6 +69,7 @@ export function VirtualStick({ onChange }: VirtualStickProps) {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUpOrCancel}
       onPointerCancel={handlePointerUpOrCancel}
+      onLostPointerCapture={handlePointerUpOrCancel}
     >
       <div
         className="virtual-stick-knob"

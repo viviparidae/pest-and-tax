@@ -257,7 +257,10 @@ export function App({ controller }: AppProps) {
           <button
             type="button"
             className="sub-action-btn"
-            onClick={toggleMenuOrCloseDialogue}
+            onPointerDown={toggleMenuOrCloseDialogue}
+            onClick={(event) => {
+              if (event.detail === 0) toggleMenuOrCloseDialogue();
+            }}
           >
             {menuOpen ? "もどる" : "メニュー"}
           </button>
@@ -265,7 +268,10 @@ export function App({ controller }: AppProps) {
             type="button"
             className="main-action-btn"
             disabled={mainActionDisabled}
-            onClick={handleMainAction}
+            onPointerDown={handleMainAction}
+            onClick={(event) => {
+              if (event.detail === 0) handleMainAction();
+            }}
           >
             {mainActionLabel}
           </button>
