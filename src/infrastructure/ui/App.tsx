@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameController } from "../../adapters/controllers/GameController";
+import {
+  GAME_TIME_SCALES,
+  type GameController,
+  type GameTimeScale
+} from "../../adapters/controllers/GameController";
 import type { HUDViewModel } from "../../adapters/presenters/HUDPresenter";
 import { InputAdapter } from "../input/InputAdapter";
 import { ThreeSceneRenderer } from "../three/ThreeSceneRenderer";
@@ -14,6 +18,9 @@ export function App({ controller }: AppProps) {
   const inputRef = useRef<InputAdapter | null>(null);
   const [hud, setHud] = useState<HUDViewModel>(() => controller.getHUDViewModel());
   const [menuOpen, setMenuOpen] = useState(false);
+  const [gameTimeScale, setGameTimeScale] = useState<GameTimeScale>(
+    () => controller.getGameTimeScale()
+  );
   const [mvpClearBannerVisible, setMvpClearBannerVisible] = useState(false);
 
   const toggleMenuOrCloseDialogue = useCallback(() => {
@@ -204,6 +211,24 @@ export function App({ controller }: AppProps) {
                 Phase 0: 3D シーン・縦持ち 2 分割レイアウト・移動の確認ビルドです。
                 PC では WASD / 矢印・E・Space で操作できます。
               </p>
+              <div className="debug-time-controls" role="group" aria-label="デバッグ用ゲーム時間の早回し">
+                <span>デバッグ早回し ×{gameTimeScale}</span>
+                <div>
+                  {GAME_TIME_SCALES.map((scale) => (
+                    <button
+                      key={scale}
+                      type="button"
+                      aria-pressed={gameTimeScale === scale}
+                      onClick={() => {
+                        controller.setGameTimeScale(scale);
+                        setGameTimeScale(scale);
+                      }}
+                    >
+                      ×{scale}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="menu-links">
                 <a href="./quality-dashboard/">品質ダッシュボード</a>
                 <a href="./requirements/user-stories.ja.md">要求仕様書</a>

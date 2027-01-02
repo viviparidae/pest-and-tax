@@ -20,6 +20,9 @@ import { PayTaxUseCase } from "../../usecases/PayTaxUseCase";
 import { ExploreUseCase } from "../../usecases/ExploreUseCase";
 import { HUDPresenter, HUDViewModel } from "../presenters/HUDPresenter";
 
+export const GAME_TIME_SCALES = [1, 5, 20] as const;
+export type GameTimeScale = (typeof GAME_TIME_SCALES)[number];
+
 export interface GameControllerProps {
   timer: SafetyTimer;
   field: CropField;
@@ -69,6 +72,7 @@ export class GameController {
 
   private activeDialogue: { name: string; message: string; quest: string } | null = null;
   private activeFeedback: ActiveFeedback | null = null;
+  private gameTimeScale: GameTimeScale = 1;
 
   constructor(props: GameControllerProps) {
     this.timer = props.timer;
@@ -110,11 +114,12 @@ export class GameController {
   }
 
   public onTick(deltaTimeSeconds: number): void {
-    this.tickUseCase.execute(deltaTimeSeconds);
+    const gameDeltaSeconds = deltaTimeSeconds * this.gameTimeScale;
+    this.tickUseCase.execute(gameDeltaSeconds);
     if (!this.timer.isPaused() && this.activeFeedback) {
       this.activeFeedback.remainingSeconds = Math.max(
         0,
-        this.activeFeedback.remainingSeconds - deltaTimeSeconds
+        this.activeFeedback.remainingSeconds - gameDeltaSeconds
       );
       if (this.activeFeedback.remainingSeconds === 0) {
         this.activeFeedback = null;
@@ -282,6 +287,14 @@ export class GameController {
     } else {
       this.timer.pause();
     }
+  }
+
+  public setGameTimeScale(scale: GameTimeScale): void {
+    this.gameTimeScale = scale;
+  }
+
+  public getGameTimeScale(): GameTimeScale {
+    return this.gameTimeScale;
   }
 
   public getHUDViewModel(): HUDViewModel {

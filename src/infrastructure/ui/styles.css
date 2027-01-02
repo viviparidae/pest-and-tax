@@ -238,6 +238,42 @@ body,
   color: #4f5568;
 }
 
+.debug-time-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px;
+  border: 1.5px dashed #9a6527;
+  border-radius: 10px;
+  background: #fff4d9;
+  color: #714515;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.debug-time-controls > div {
+  display: flex;
+  gap: 5px;
+}
+
+.debug-time-controls button {
+  min-width: 42px;
+  padding: 6px 8px;
+  border: 1.5px solid #9a6527;
+  border-radius: 7px;
+  background: #fffdf8;
+  color: #714515;
+  font: inherit;
+  cursor: pointer;
+}
+
+.debug-time-controls button[aria-pressed="true"] {
+  background: #9a6527;
+  color: #fffdf8;
+}
+
 .menu-links {
   display: flex;
   gap: 8px;

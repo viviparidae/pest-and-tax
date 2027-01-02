@@ -100,6 +100,8 @@ describe("GameController Integration", () => {
     });
     tax = new VillageTax({ targetAmount: 500, accumulatedAmount: 500 });
     controller = new GameController({ timer, field, defense, player, tax, npc });
+    controller.setGameTimeScale(20);
+    controller.onPlantAndWater("plot-1", CropType.BASIC_TURNIP);
     expect(controller.getHUDViewModel().mainAction?.type).not.toBe("TALK");
 
     controller.onMove({ x: 0, y: -1 }, 1.7);
@@ -117,9 +119,11 @@ describe("GameController Integration", () => {
 
     const pestsDuringDialogue = controller.getPestSnapshots();
     const timerDuringDialogue = timer.getRemainingSeconds();
+    const cropGrowthDuringDialogue = field.getCrop("plot-1")?.getGrowthProgress();
     controller.onTick(10);
     expect(controller.getPestSnapshots()).toEqual(pestsDuringDialogue);
     expect(timer.getRemainingSeconds()).toBe(timerDuringDialogue);
+    expect(field.getCrop("plot-1")?.getGrowthProgress()).toBe(cropGrowthDuringDialogue);
     expect(controller.getHUDViewModel().mvpCleared).toBe(false);
 
     expect(controller.onMainAction()).toBe(true);
